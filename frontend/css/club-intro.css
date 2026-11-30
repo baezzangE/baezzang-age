@@ -1,0 +1,186 @@
+.club-intro-page {
+  background: #f4f9ff;
+  color: #0f2a4a;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+}
+
+.club-intro {
+  width: min(85%, 1088px);
+  margin: 34px auto 49px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.intro-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30.75%);
+  align-items: start;
+  gap: 23px;
+  min-height: 295px;
+  padding-inline: 3px 12px;
+}
+
+.intro-copy {
+  padding-top: 38px;
+}
+
+.intro-copy h1 {
+  margin: 0 0 20px;
+  font-size: clamp(1.75rem, 3.4375vw, 2.75rem);
+  line-height: 1.3182;
+}
+
+.intro-copy p {
+  margin: 0;
+  color: #3b5b85;
+  font-size: clamp(1rem, 1.40625vw, 1.125rem);
+  line-height: 1.667;
+}
+
+.intro-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 330 / 268;
+  object-fit: cover;
+}
+
+.intro-experiences {
+  margin-top: 40px;
+}
+
+.intro-experiences h2 {
+  margin: 0 0 21px;
+  font-size: 1.5rem;
+  line-height: 1.4167;
+}
+
+.experience-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.experience-grid li {
+  min-height: 160px;
+  padding: 16px 22px 20px;
+  border: 1px solid #d6e6fb;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.experience-number {
+  display: block;
+  color: #1e6fe8;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.experience-grid h3 {
+  margin: 11px 0 12px;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.experience-grid p {
+  margin: 0;
+  color: #3b5b85;
+  line-height: 1.5625;
+}
+
+.intro-activity-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  min-height: 64px;
+  margin-top: 32px;
+  padding: 11px 22px 11px 28px;
+  border-radius: 16px;
+  background: #eaf3ff;
+}
+
+.intro-activity-link p {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3333;
+}
+
+.intro-activity-link a {
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: #1e6fe8;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.intro-activity-link a:hover {
+  background: #14489e;
+}
+
+.intro-activity-link a:focus-visible {
+  outline: 3px solid #14489e;
+  outline-offset: 3px;
+}
+
+@media (min-width: 1100px) {
+  .experience-grid li:last-child h3 {
+    margin-inline-start: 9px;
+  }
+
+  .experience-grid li:last-child p {
+    margin-inline-start: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .club-intro {
+    width: 90%;
+  }
+
+  .intro-summary {
+    min-height: 0;
+    padding-inline: 0;
+  }
+
+  .intro-copy {
+    padding-top: 0;
+  }
+
+  .experience-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .experience-grid li {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .intro-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .intro-logo {
+    justify-self: center;
+    width: min(65%, 220px);
+  }
+
+  .intro-experiences h2 {
+    font-size: 1.25rem;
+  }
+
+  .intro-activity-link {
+    padding: 16px 22px;
+  }
+}

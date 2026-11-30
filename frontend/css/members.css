@@ -1,0 +1,183 @@
+body {
+  background: #f4f9ff;
+  color: #0f2a4a;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+}
+
+.members-panel {
+  display: grid;
+  grid-template-areas: "chart";
+  width: min(90%, 1152px);
+  margin: clamp(28px, 5.2vw, 67px) auto 56px;
+  padding: clamp(24px, 3.1vw, 40px) clamp(12px, 4vw, 52px) clamp(28px, 3.3vw, 42px);
+  border: 1px solid #d6e6fb;
+  border-radius: clamp(18px, 2.2vw, 28px);
+  background: #fff;
+}
+
+.members-panel h1 {
+  grid-area: chart;
+  justify-self: start;
+  align-self: start;
+  margin: 0;
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+  line-height: 1.2;
+}
+
+.org-chart {
+  --node-width: clamp(124px, 13.2vw, 168px);
+  --node-height: clamp(60px, 6.25vw, 80px);
+  --branch-gap: clamp(16px, 3.65vw, 47px);
+  --row-gap: clamp(18px, 2.27vw, 29px);
+  --line-color: #7897c2;
+
+  grid-area: chart;
+  justify-self: center;
+  width: min(100%, calc(4 * var(--node-width) + 3 * var(--branch-gap)));
+}
+
+.org-leadership,
+.department-members {
+  display: grid;
+  gap: var(--row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-leadership {
+  justify-items: center;
+  margin-bottom: var(--row-gap);
+}
+
+.org-leadership .member-card {
+  width: var(--node-width);
+}
+
+.member-card {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: var(--node-height);
+  padding: 6px 4px;
+  border: 1px solid var(--line-color);
+  color: #101820;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.member-card p {
+  margin: 0;
+  font-size: clamp(0.75rem, 1.66vw, 1.3125rem);
+  line-height: 1.25;
+}
+
+.member-card strong {
+  font-size: clamp(1.125rem, 2.35vw, 1.875rem);
+  font-weight: 700;
+}
+
+.member-card .member-major {
+  color: #3b5b85;
+  font-size: clamp(0.6875rem, 1.05vw, 0.875rem);
+  line-height: 1.4;
+}
+
+.org-departments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--branch-gap);
+}
+
+.org-department {
+  position: relative;
+}
+
+.org-department h2 {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--node-height);
+  margin: 0 0 var(--row-gap);
+  padding: 6px;
+  background: #9dbfed;
+  color: #0f2a4a;
+  font-size: clamp(1.25rem, 2.5vw, 2rem);
+  line-height: 1.2;
+}
+
+.org-leadership .member-card:first-child::after,
+.org-department h2::after,
+.department-members .member-card + .member-card::before {
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  height: var(--row-gap);
+  background: var(--line-color);
+  content: "";
+}
+
+.org-leadership .member-card:first-child::after,
+.org-department h2::after {
+  top: 100%;
+}
+
+.department-members .member-card + .member-card::before {
+  bottom: 100%;
+}
+
+@media (min-width: 701px) {
+  .org-leadership .member-card:last-child::after,
+  .org-department h2::before {
+    position: absolute;
+    left: 50%;
+    width: 1px;
+    height: calc(var(--row-gap) / 2);
+    background: var(--line-color);
+    content: "";
+  }
+
+  .org-leadership .member-card:last-child::after {
+    top: 100%;
+  }
+
+  .org-department h2::before {
+    bottom: 100%;
+  }
+
+  .org-department::before {
+    position: absolute;
+    inset: calc(var(--row-gap) / -2) calc(var(--branch-gap) / -2) auto;
+    height: 1px;
+    background: var(--line-color);
+    content: "";
+  }
+
+  .org-department:first-child::before {
+    inset-inline-start: 50%;
+  }
+
+  .org-department:last-child::before {
+    inset-inline-end: 50%;
+  }
+}
+
+@media (max-width: 700px) {
+  .members-panel {
+    grid-template-areas: "heading" "chart";
+    gap: 24px;
+  }
+
+  .members-panel h1 {
+    grid-area: heading;
+  }
+
+  .org-chart {
+    max-width: 420px;
+  }
+
+  .org-departments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

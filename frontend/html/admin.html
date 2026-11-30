@@ -1,0 +1,86 @@
+﻿<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>아치셈틀 - 관리자</title>
+    <link rel="stylesheet" href="../css/admin.css" />
+    <link rel="stylesheet" href="../css/site-footer.css" />
+    <script src="../js/admin.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section id="login-view" class="login-card" aria-labelledby="login-title" hidden>
+        <h1 id="login-title">관리자</h1>
+        <p>동아리 관리자 계정으로 로그인해 주세요.</p>
+        <form id="login-form" method="post">
+          <fieldset>
+            <label for="email">아이디(이메일)</label>
+            <input id="email" name="email" type="email" autocomplete="username" required />
+            <label for="password">비밀번호</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required />
+            <button class="primary" type="submit">로그인</button>
+          </fieldset>
+        </form>
+        <p id="login-status" class="status" role="status"></p>
+      </section>
+
+      <section id="dashboard" aria-labelledby="dashboard-title" hidden>
+        <header class="dashboard-header">
+          <div>
+            <a href="./activity.html">공개 활동기록</a>
+            <h1 id="dashboard-title">활동기록 관리</h1>
+          </div>
+          <button id="logout" type="button">로그아웃</button>
+        </header>
+        <div class="post-toolbar">
+          <label for="admin-year">활동 연도</label>
+          <select id="admin-year"></select>
+          <button id="new-post" class="primary" type="button">게시물 추가</button>
+        </div>
+        <p id="list-status" class="status" role="status"></p>
+        <ul id="post-list" aria-label="게시물 목록"></ul>
+      </section>
+
+      <section id="editor" class="editor" aria-labelledby="editor-title" hidden>
+        <form id="activity-form" method="post" enctype="multipart/form-data">
+          <fieldset>
+            <header class="editor-header">
+              <button id="cancel-edit" type="button" aria-label="목록으로">←</button>
+              <h1 id="editor-title">새 활동기록 만들기</h1>
+              <button id="save-post" type="submit">공유하기</button>
+            </header>
+            <div class="editor-layout">
+              <div class="editor-media">
+                <img id="main-preview" alt="" hidden />
+                <button id="choose-photos" type="button">사진 추가</button>
+                <ul id="photo-previews" aria-label="게시물 사진" hidden></ul>
+                <input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+              </div>
+              <div class="editor-fields">
+                <div class="editor-author">
+                  <img src="../img/club-intro-logo.png" alt="" width="30" height="30" />
+                  <span>관리자</span>
+                </div>
+                <input id="title" name="title" aria-label="제목" placeholder="제목 추가..." maxlength="120" required />
+                <textarea id="content" name="content" aria-label="본문" placeholder="캡션 추가..." maxlength="2200" rows="7"></textarea>
+                <p id="caption-length" aria-hidden="true">0/2200</p>
+                <p id="editor-status" class="status" role="status"></p>
+              </div>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+
+      <p id="startup-status" class="status" role="status">관리자 세션을 확인하는 중이에요.</p>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p><strong>셈틀</strong> | 위치: 공학1관 308호 | 문의: 동아리 이메일</p>
+        <p>&copy; 2026 아치셈틀. Built by Project 배짱이. <a class="admin-link" href="./admin.html" aria-label="관리자 로그인">🔒</a></p>
+        <p>Korea Maritime &amp; Ocean University.</p>
+      </div>
+    </footer>
+  </body>
+</html>
