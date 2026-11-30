@@ -14,11 +14,21 @@ class ClubAccount {
     @Column(length = 60)
     String codeHash;
 
+    @Column(length = 60)
+    String adminPasswordHash;
+
+    Integer adminLoginFailures;
+    Instant adminLoginBlockedUntil;
+
     Instant codeExpiresAt;
     Instant lastCodeSentAt;
     int codeAttempts;
 
     protected ClubAccount() {}
+
+    ClubAccount(String email) {
+        this.email = email;
+    }
 
     void clearCode() {
         codeHash = null;

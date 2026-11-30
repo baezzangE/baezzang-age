@@ -5,13 +5,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,24 +26,20 @@ class AuthController {
     private final AuthService auth;
     private final SecurityContextRepository contexts;
     private final String notionUrl;
-    private final Set<String> publisherEmails;
+    private final AdminLoginService admin;
 
-    AuthController(AuthService auth, SecurityContextRepository contexts,
-                   @Value("${club.archive.url:}") String notionUrl,
-                   @Value("${club.activities.publisher-emails:}") String publisherEmails) {
+    AuthController(AuthService auth, SecurityContextRepository contexts, AdminLoginService admin,
+                   @Value("${club.archive.url:}") String notionUrl) {
         this.auth = auth;
         this.contexts = contexts;
         this.notionUrl = notionUrl;
-        this.publisherEmails = Arrays.stream(publisherEmails.split(","))
-                .map(String::strip)
-                .filter(email -> !email.isEmpty())
-                .map(AuthController::normalize)
-                .collect(Collectors.toUnmodifiableSet());
+        this.admin = admin;
     }
 
     @GetMapping("/auth/csrf")
-    Map<String, String> csrf(CsrfToken token) {
-        return Map.of("headerName", token.getHeaderName(), "token", token.getToken());
+    ResponseEntity<Map<String, String>> csrf(CsrfToken token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("headerName", token.getHeaderName(), "token", token.getToken()));
     }
 
     @PostMapping("/auth/email/request")
@@ -60,12 +55,43 @@ class AuthController {
         if (!auth.verifyCode(email, input.code())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        login(email, request, response);
+        login(email, false, request, response);
     }
 
     @GetMapping("/auth/session")
     Map<String, Boolean> session(HttpServletRequest request) {
         return Map.of("publisher", request.isUserInRole("PUBLISHER"));
+    }
+
+    @GetMapping("/admin/session")
+    Map<String, Boolean> adminSession(HttpServletRequest request) {
+        return Map.of("loggedIn", request.isUserInRole("PUBLISHER"));
+    }
+
+    @PostMapping("/admin/session")
+    Map<String, Boolean> adminLogin(@Valid @RequestBody AdminInput input, HttpServletRequest request,
+                                    HttpServletResponse response) {
+        String email = normalize(input.email().strip());
+        switch (admin.authenticate(email, input.password())) {
+            case INVALID -> throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호를 확인해 주세요.");
+            case BLOCKED -> throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 로그인해 주세요.");
+            case SUCCESS -> login(email, true, request, response);
+        }
+        return Map.of("loggedIn", true);
+    }
+
+    @DeleteMapping("/admin/session")
+    Map<String, Boolean> adminLogout(HttpServletRequest request, HttpServletResponse response) {
+        var handler = new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler();
+        handler.setSecurityContextRepository(contexts);
+        handler.logout(request, response, SecurityContextHolder.getContext().getAuthentication());
+        return Map.of("loggedIn", false);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> handleError(ResponseStatusException error) {
+        String message = error.getReason() == null ? "인증 정보를 확인해 주세요." : error.getReason();
+        return ResponseEntity.status(error.getStatusCode()).body(Map.of("message", message));
     }
 
     @GetMapping("/archive")
@@ -76,13 +102,13 @@ class AuthController {
         return Map.of("url", notionUrl);
     }
 
-    private void login(String email, HttpServletRequest request, HttpServletResponse response) {
+    private void login(String email, boolean publisher, HttpServletRequest request, HttpServletResponse response) {
         request.getSession();
         request.changeSessionId();
         new HttpSessionCsrfTokenRepository().saveToken(null, request, response);
         var authorities = new ArrayList<SimpleGrantedAuthority>();
         authorities.add(new SimpleGrantedAuthority("ROLE_MEMBER"));
-        if (publisherEmails.contains(email)) {
+        if (publisher) {
             authorities.add(new SimpleGrantedAuthority("ROLE_PUBLISHER"));
         }
         var context = SecurityContextHolder.createEmptyContext();
@@ -96,6 +122,12 @@ class AuthController {
         return email.toLowerCase(Locale.ROOT);
     }
 
+    record AdminInput(@NotBlank @Email @Size(max = 254) String email,
+                      @NotBlank @Size(max = 72) String password) {
+        AdminInput {
+            if (email != null) email = email.strip();
+        }
+    }
     record EmailInput(@NotBlank @Email @Size(max = 254) String email) {}
     record CodeInput(@NotBlank @Email @Size(max = 254) String email, @NotNull @Pattern(regexp = "[0-9]{6}") String code) {}
 }

@@ -15,7 +15,7 @@ class ActivityPhotoController {
         this.photos = photos;
     }
 
-    @GetMapping(ActivityService.PHOTO_PATH + "{id}")
+    @GetMapping({ActivityService.PHOTO_PATH + "{id}", ActivityService.LEGACY_PHOTO_PATH + "{id}"})
     ResponseEntity<byte[]> photo(@PathVariable UUID id) {
         return photos.findById(id)
                 .map(photo -> ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.getContentType()))

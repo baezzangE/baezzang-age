@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -13,7 +14,7 @@ public class Activity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = 120)
     private String title;
 
     @Column(length = 3000)
@@ -21,6 +22,11 @@ public class Activity {
 
     @Column(nullable = false)
     private LocalDate activityDate;
+
+    private Long revision = 1L;
+
+    @Column(name = "sqlite_import_id", unique = true)
+    private UUID sqliteImportId;
 
     @Column(name = "image_url", length = 2048)
     private String legacyImageUrl;
@@ -37,10 +43,22 @@ public class Activity {
         addImages(imageUrls);
     }
 
+    void setSqliteImportId(UUID sqliteImportId) {
+        this.sqliteImportId = sqliteImportId;
+    }
+
     void replaceDetails(String title, String content, LocalDate activityDate) {
         this.title = title;
         this.content = content;
         this.activityDate = activityDate;
+    }
+
+    long getRevision() {
+        return revision == null ? 0 : revision;
+    }
+
+    void advanceRevision() {
+        revision = getRevision() + 1;
     }
 
     void clearImages() {

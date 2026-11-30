@@ -19,13 +19,13 @@ CREATE DATABASE clubsite CHARACTER SET utf8mb4;
 | `SMTP_HOST`, `SMTP_PORT` | SMTP 서버와 포트. 포트 기본값은 587 |
 | `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP 로그인과 발신 주소. 발신 주소 기본값은 SMTP 사용자명 |
 | `SMTP_AUTH`, `SMTP_STARTTLS` | SMTP 인증과 STARTTLS 사용 여부. 둘 다 기본값은 true |
-| `ACTIVITY_PUBLISHER_EMAILS` | 활동 기록을 등록할 회원 이메일. 여러 주소는 쉼표로 구분 |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 최초 관리자 생성용 이메일과 비밀번호. 비밀번호는 12자 이상이며 UTF-8 기준 최대 72바이트 |
 | `NOTION_ARCHIVE_URL` | 인증된 회원에게 제공할 Notion 페이지 주소 |
 | `SESSION_COOKIE_SECURE` | HTTPS 배포에서는 true |
 
 Hibernate가 시작 시 테이블을 준비합니다.
 
-이메일 인증을 허용할 회원은 소문자 이메일로 DB에 등록합니다. 활동 등록 담당자도 회원으로 등록해야 합니다.
+Spring Boot의 자료실 이메일 인증을 허용할 회원은 소문자 이메일로 DB에 등록합니다.
 
 ```sql
 INSERT INTO club_account (email, code_attempts)
@@ -42,7 +42,7 @@ VALUES ('member@example.com', 0);
 | --- | --- |
 | `GET /api/activities/years` | 활동 기록이 있는 연도 목록을 내림차순으로 조회 |
 | `GET /api/activities?year=2026` | 선택한 연도의 활동을 최신순으로 조회 |
-| `POST /api/activities` | 이메일 인증을 완료한 활동 등록 담당자 전용. `title`, `activityDate`(YYYY-MM-DD) 필수, `content`, `imageUrls` 선택. 사진은 이미 호스팅된 HTTP(S) URL을 배열에 담아 표시 순서대로 전달 |
+| `POST /api/activities` | 관리자 로그인 세션 필요. `title`, `activityDate`(YYYY-MM-DD) 필수, `content`, `imageUrls` 선택. 사진은 이미 호스팅된 HTTP(S) URL을 배열에 담아 표시 순서대로 전달 |
 | `POST /api/auth/email/request` | `email`로 인증번호 요청. 등록된 주소에만 발송하며 재발송 간격은 60초 |
 | `POST /api/auth/email/verify` | `email`, `code`로 회원 로그인. 인증번호는 5분간 유효하며 최대 5회 입력 가능 |
 | `GET /api/archive` | 회원 세션으로 Notion 링크를 `url` 필드에서 조회 |
@@ -57,11 +57,35 @@ VALUES ('member@example.com', 0);
 
 `./gradlew test`는 H2의 MySQL 호환 모드로 실행됩니다.
 
-## 운영진 활동 관리
+## 새 프론트와 관리자 페이지 실행
 
-1. MySQL의 `club_account`에 운영진 이메일을 등록하고, 같은 주소를 `ACTIVITY_PUBLISHER_EMAILS`에 설정합니다. 인증번호를 받을 수 있도록 SMTP를 설정합니다.
-2. Spring Boot를 다시 실행합니다. 같은 장비에서 프론트는 `cd frontend` 후 `CLUBSITE_API_ORIGIN=http://127.0.0.1:8080 node server.mjs`로 실행합니다. Windows PowerShell에서는 `$env:CLUBSITE_API_ORIGIN = 'http://127.0.0.1:8080'`을 먼저 실행한 뒤 `node server.mjs`를 실행합니다.
-3. 브라우저에서 `http://127.0.0.1:3000/html/admin.html`을 열고 이메일로 인증합니다.
-4. 사진은 JPEG 또는 PNG를 한 게시글에 최대 10장까지 선택할 수 있습니다. 사진 한 장당 최대 4MiB입니다. 업로드한 사진과 활동 기록은 MySQL에 저장됩니다.
+1. 기존 MySQL의 `DB_USERNAME`, `DB_PASSWORD`와 최초 관리자용 `ADMIN_EMAIL`, `ADMIN_PASSWORD`를 서버 환경 변수에 설정해 Spring Boot를 실행합니다. 최초 실행에서 관리자 비밀번호는 BCrypt 해시로 MySQL에 저장됩니다. MySQL에 관리자 계정이 하나라도 있으면 초기화 설정으로 계정을 더 만들거나 비밀번호를 변경하지 않습니다. 초기화가 끝나면 관리자 초기화 환경 변수를 제거해도 로그인할 수 있습니다.
+2. 같은 컴퓨터라면 `cd frontend-updated` 후 `node server.mjs`를 실행합니다. 별도 컴퓨터라면 `CLUBSITE_API_ORIGIN`에 접근 가능한 Spring Boot 주소를 설정합니다.
+3. `http://127.0.0.1:3000/html/admin.html`에서 이메일과 비밀번호로 로그인합니다. 자료실은 기존 Node 이메일 인증 설정을 사용합니다.
 
-글쓰기 폼은 JSON `activity` 파트와 선택한 `photos` 파일 파트가 포함된 multipart 요청을 사용합니다. 등록은 `POST /api/activities`, 수정은 `PUT /api/activities/{id}`, 삭제는 `DELETE /api/activities/{id}`입니다. 수정 시 유지할 기존 사진 URL 배열을 `activity.imageUrls`에 넣습니다. 운영진 여부는 `GET /api/auth/session`의 `publisher`로 확인합니다.
+| 요청 | 동작 |
+| --- | --- |
+| `GET /api/admin/session` | 관리자 로그인 여부를 `loggedIn`으로 반환 |
+| `POST /api/admin/session`, `DELETE /api/admin/session` | 이메일·비밀번호 로그인 및 로그아웃 |
+| `POST /api/admin/activities` | `title`, `content`, 선택적인 `activityDate`와 `images`를 multipart로 제출. 날짜 생략 시 한국 시간 기준 당일 사용 |
+| `PUT /api/admin/activities/{id}` | 같은 multipart 필드에 기존 사진 주소 `retainedImageUrls`를 추가. 날짜 생략 시 기존 날짜 유지 |
+| `DELETE /api/admin/activities/{id}` | 게시물과 직접 업로드한 사진 삭제 |
+
+관리자 변경 요청에는 CSRF 헤더가 필요합니다. 수정·삭제 요청은 목록 응답의 `revision`을 큰따옴표로 감싼 `If-Match` 헤더를 보내야 합니다. 버전은 숫자이며 저장할 때마다 증가합니다. 기존 행의 버전 값이 비어 있으면 0부터 시작합니다. 첫 저장 이후 같은 버전으로 요청하면 409를 반환합니다. 새 관리자 화면은 게시물당 최대 8장, 한 장당 최대 8MiB, 한 요청의 새 사진 합계 최대 32MiB를 지원합니다. 이미지 형식은 JPEG, PNG, WebP입니다. 새 사진은 `/activity-photos/{id}`에서 제공하며, 기존 `/api/activity-photos/{id}`도 조회됩니다. 활동 정보와 사진 파일 바이트가 모두 MySQL에 있어서 등록·수정·삭제는 한 트랜잭션에 반영됩니다.
+
+방문자는 프론트와 같은 주소에서 `/api/activities/years`, `/api/activities?year=2026`, `/activity-photos/{id}`, `/actuator/health`를 호출할 수 있습니다. 상태 확인 응답은 서비스와 DB의 상태만 보여주고 DB 접속 정보는 숨깁니다. 공개 배포에서는 `SESSION_COOKIE_SECURE=true`를 사용합니다.
+
+## 기존 MySQL 업데이트
+
+운영 DB를 백업한 뒤, 같은 `DB_URL`로 새 Spring Boot를 실행합니다. 프로젝트의 Hibernate 스키마 업데이트가 `activity.revision`을 추가합니다. 기존 게시글의 ID와 사진은 유지됩니다. 단일 사진 URL이 남아 있는 글을 새 사진 테이블에 복사하려면 [사진 이전 SQL](scripts/backfill-activity-images.sql)을 같은 DB에서 실행합니다. 조회 기능에는 이 복사가 필수는 아닙니다.
+
+## 첨부 프론트의 SQLite 활동 데이터 이전
+
+새 프론트는 목록 조회와 저장을 Spring Boot/MySQL로 전달합니다. 기존 ZIP에 저장된 SQLite 게시물과 사진은 프로젝트 루트에서 다음 명령으로 옮길 수 있습니다.
+
+```bash
+python3 scripts/import-frontend-activities.py /path/to/frontend.zip --check
+python3 scripts/import-frontend-activities.py /path/to/frontend.zip
+```
+
+첫 명령은 원본 ZIP의 게시물과 사진 개수만 확인합니다. 두 번째 명령은 로컬의 Spring Boot(기본 포트 8080)에 관리자 로그인 후 실제 데이터를 보냅니다. 로컬 HTTP 이전에는 `SESSION_COOKIE_SECURE=false` 설정으로 서버를 실행합니다. 이미 이전된 게시물은 SQLite 원본 ID로 확인해 다시 저장하지 않습니다. SQLite에서 삭제된 행과 별도로 코드에 들어 있던 날짜 없는 예시 활동은 이전 대상에서 제외됩니다. 실제 운영 DB에 반영하기 전에는 대상 DB 연결을 확인하세요.

@@ -1,4 +1,6 @@
-﻿const loginView = document.querySelector("#login-view");
+import { api } from "./clubsite-api.js";
+
+const loginView = document.querySelector("#login-view");
 const loginForm = document.querySelector("#login-form");
 const loginStatus = document.querySelector("#login-status");
 const dashboard = document.querySelector("#dashboard");
@@ -15,24 +17,12 @@ const previewList = document.querySelector("#photo-previews");
 const captionLength = document.querySelector("#caption-length");
 const saveButton = document.querySelector("#save-post");
 const logoutButton = document.querySelector("#logout");
-const adminHeaders = { "X-Activity-Admin": "1" };
 let editing;
 let retainedImages = [];
 let selectedFiles = [];
 let activePhoto = 0;
 let previewUrls = [];
 let listRequest = 0;
-
-async function api(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data) {
-    const error = new Error(data?.message ?? "서버 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
 
 function show(view) {
   loginView.hidden = view !== loginView;
@@ -148,7 +138,7 @@ function postUrl(post, originalYear) {
 }
 
 function revisionHeaders(post) {
-  return { ...adminHeaders, "If-Match": `"${post.revision}"` };
+  return { "If-Match": `"${post.revision}"` };
 }
 
 function renderPost(post) {
@@ -209,6 +199,10 @@ async function loadPosts(message = "") {
   postList.replaceChildren();
   listStatus.textContent = "게시물을 불러오는 중이에요.";
   try {
+    if (!year.value) {
+      listStatus.textContent = message || "등록된 게시물이 없어요.";
+      return;
+    }
     const posts = await api(`/api/activities?year=${encodeURIComponent(year.value)}`);
     if (request !== listRequest) return;
     postList.replaceChildren(...posts.map(renderPost));
@@ -251,7 +245,7 @@ loginForm.addEventListener("submit", async (event) => {
   try {
     await api("/api/admin/session", {
       method: "POST",
-      headers: { ...adminHeaders, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(credentials),
     });
     loginForm.reset();
@@ -268,7 +262,7 @@ loginForm.addEventListener("submit", async (event) => {
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
   try {
-    await api("/api/admin/session", { method: "DELETE", headers: adminHeaders });
+    await api("/api/admin/session", { method: "DELETE" });
     showLogin();
   } catch (error) {
     listStatus.textContent = error.message;
@@ -321,7 +315,7 @@ form.addEventListener("submit", async (event) => {
   try {
     saved = await api(original ? postUrl(original.post, original.year) : "/api/admin/activities", {
       method: original ? "PUT" : "POST",
-      headers: original ? revisionHeaders(original.post) : adminHeaders,
+      headers: original ? revisionHeaders(original.post) : {},
       body,
     });
   } catch (error) {

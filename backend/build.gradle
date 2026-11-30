@@ -29,6 +29,7 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testRuntimeOnly 'com.h2database:h2'
+	runtimeOnly 'com.twelvemonkeys.imageio:imageio-webp:3.15.3'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 }
 

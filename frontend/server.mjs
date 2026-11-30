@@ -195,7 +195,7 @@ createServer(async (request, response) => {
     }
     const file = path === "/" ? "/index.html" : decodeURIComponent(path);
     const isPublic =
-      /^\/(?:index\.html|html\/[\p{L}\d _-]+\.html|css\/[\p{L}\d _-]+\.css|js\/(?:home|jokbo|activity|admin)\.js|js\/activity-archive\.mjs|img\/[\p{L}\d _-]+\.(?:png|jpe?g|webp))$/u;
+      /^\/(?:index\.html|html\/[\p{L}\d _-]+\.html|css\/[\p{L}\d _-]+\.css|js\/(?:home|jokbo|activity|admin|clubsite-api)\.js|js\/activity-archive\.mjs|img\/[\p{L}\d _-]+\.(?:png|jpe?g|webp))$/u;
     if (["GET", "HEAD"].includes(request.method) && isPublic.test(file)) {
       const content = await readFile(new URL("." + file, import.meta.url));
       response.writeHead(200, {

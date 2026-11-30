@@ -4,6 +4,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "club.activities.publisher-emails=publisher@example.com",
+        "club.admin.email=publisher@example.com",
+        "club.admin.password=integration-test-2026",
         "club.mail.from=sender@example.com",
         "club.archive.url=https://example.com/archive"
 })
@@ -50,9 +57,11 @@ class ClubsiteApplicationTests {
 
     @BeforeEach
     void registerAccounts() {
-        db.update("delete from club_account");
-        db.update("insert into club_account (email, code_attempts) values (?, 0), (?, 0)",
-                "publisher@example.com", "member@example.com");
+        db.update("delete from activity_image");
+        db.update("delete from activity_photo");
+        db.update("delete from activity");
+        db.update("delete from club_account where email = ?", "member@example.com");
+        db.update("insert into club_account (email, code_attempts) values (?, 0)", "member@example.com");
     }
 
     @Test
@@ -63,10 +72,7 @@ class ClubsiteApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(ACTIVITY))
                 .andExpect(status().isUnauthorized());
 
-        mvc.perform(post("/api/auth/email/verify").session(session).header("X-CSRF-TOKEN", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestVerification(session, "publisher@example.com", token)))
-                .andExpect(status().isNoContent());
+        loginAdmin(session, token);
 
         mvc.perform(post("/api/activities").session(session).header("X-CSRF-TOKEN", csrf(session))
                         .contentType(MediaType.APPLICATION_JSON).content(ACTIVITY))
@@ -84,6 +90,14 @@ class ClubsiteApplicationTests {
                 .andExpect(jsonPath("$[0].imageUrls[1]").value("https://example.com/dinner.jpg"));
         mvc.perform(get("/api/activities").param("year", "2025")).andExpect(status().isOk())
                 .andExpect(content().json("[]"));
+
+        String singlePhoto = """
+                {"title":"Legacy JSON client","activityDate":"2025-12-01","imageUrl":"https://example.com/one.jpg"}
+                """;
+        mvc.perform(post("/api/activities").session(session).header("X-CSRF-TOKEN", csrf(session))
+                        .contentType(MediaType.APPLICATION_JSON).content(singlePhoto))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.imageUrl").value("https://example.com/one.jpg"))
+                .andExpect(jsonPath("$.imageUrls[0]").value("https://example.com/one.jpg"));
     }
 
     @Test
@@ -136,10 +150,7 @@ class ClubsiteApplicationTests {
     void publisherCanUploadMultiplePhotosEditAndDelete() throws Exception {
         MockHttpSession session = new MockHttpSession();
         String token = csrf(session);
-        mvc.perform(post("/api/auth/email/verify").session(session).header("X-CSRF-TOKEN", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestVerification(session, "publisher@example.com", token)))
-                .andExpect(status().isNoContent());
+        loginAdmin(session, token);
         mvc.perform(get("/api/auth/session").session(session))
                 .andExpect(jsonPath("$.publisher").value(true));
 
@@ -161,6 +172,7 @@ class ClubsiteApplicationTests {
         String keptPhoto = post.get("imageUrls").get(0).asString();
         String removedPhoto = post.get("imageUrls").get(1).asString();
         mvc.perform(get(keptPhoto)).andExpect(status().isOk()).andExpect(content().bytes(png));
+        mvc.perform(get("/api" + keptPhoto)).andExpect(status().isOk()).andExpect(content().bytes(png));
 
         var updated = new MockMultipartFile("activity", "", MediaType.APPLICATION_JSON_VALUE,
                 json.writeValueAsBytes(java.util.Map.of("title", "Updated activity", "activityDate", "2023-11-29",
@@ -177,6 +189,189 @@ class ClubsiteApplicationTests {
                 .andExpect(status().isNoContent());
         mvc.perform(get(keptPhoto)).andExpect(status().isNotFound());
         mvc.perform(get("/api/activities").param("year", "2023")).andExpect(content().json("[]"));
+    }
+
+    @Test
+    void updatedFrontendCanImportThenEditAndRejectStaleChanges() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(get("/api/admin/session").session(session))
+                .andExpect(jsonPath("$.loggedIn").value(false));
+        loginAdmin(session, csrf(session));
+        String token = csrf(session);
+
+        var buffer = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", buffer);
+        var photo = new MockMultipartFile("images", "photo.png", "image/png", buffer.toByteArray());
+        var imported = multipart("/api/admin/activities/import").file(photo)
+                .param("importId", "375b33ef-8790-4d67-8597-d00d704df22f")
+                .param("title", "이전한 활동")
+                .param("activityDate", "2022-11-30")
+                .session(session).header("X-CSRF-TOKEN", token);
+        var first = mvc.perform(imported).andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageUrls.length()").value(1)).andReturn();
+        var repeat = mvc.perform(imported).andExpect(status().isOk()).andReturn();
+        assertEquals(first.getResponse().getContentAsString(), repeat.getResponse().getContentAsString());
+
+        var post = json.readTree(first.getResponse().getContentAsString());
+        long id = post.get("id").asLong();
+        String originalRevision = "\"" + post.get("revision").asString() + "\"";
+        String image = post.get("imageUrls").get(0).asString();
+        mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id)
+                        .param("title", "이전 후 편집").param("retainedImageUrls", image)
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", originalRevision))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activityDate").value("2022-11-30"))
+                .andExpect(jsonPath("$.imageUrls[0]").value(image));
+        mvc.perform(delete("/api/admin/activities/{id}", id)
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", originalRevision))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/activities").param("year", "2022"))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].title").value("이전 후 편집"));
+        mvc.perform(delete("/api/admin/session").session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(jsonPath("$.loggedIn").value(false));
+    }
+
+    @Test
+    void publicListsUseRealYearsAndDeterministicOrder() throws Exception {
+        mvc.perform(get("/api/activities/years")).andExpect(content().json("[]"));
+        mvc.perform(get("/api/activities").param("year", "2026")).andExpect(content().json("[]"));
+        mvc.perform(get("/api/activities").param("year", "02026"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isString());
+        for (String title : List.of("old year", "same date first", "older date", "same date second")) {
+            LocalDate date = switch (title) {
+                case "old year" -> LocalDate.of(2025, 12, 31);
+                case "older date" -> LocalDate.of(2026, 3, 1);
+                default -> LocalDate.of(2026, 6, 1);
+            };
+            db.update("insert into activity (title, activity_date) values (?, ?)", title, date);
+        }
+        mvc.perform(get("/api/activities/years"))
+                .andExpect(jsonPath("$[0]").value(2026)).andExpect(jsonPath("$[1]").value(2025));
+        mvc.perform(get("/api/activities").param("year", "2026"))
+                .andExpect(jsonPath("$[0].title").value("same date second"))
+                .andExpect(jsonPath("$[1].title").value("same date first"))
+                .andExpect(jsonPath("$[2].title").value("older date"))
+                .andExpect(jsonPath("$[0].revision").isNumber())
+                .andExpect(jsonPath("$[0].imageUrls").isEmpty());
+    }
+
+    @Test
+    void adminSessionRequiresCsrfAndRotatesSessionId() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String token = csrf(session);
+        mvc.perform(get("/api/auth/csrf").session(session))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(post("/api/admin/session").session(session)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").isString());
+        mvc.perform(post("/api/admin/session").session(session).header("X-CSRF-TOKEN", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"publisher@example.com","password":"incorrect-password"}
+                                """))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.message").isString());
+        String previousSessionId = session.getId();
+        loginAdmin(session, token);
+        org.junit.jupiter.api.Assertions.assertNotEquals(previousSessionId, session.getId());
+        mvc.perform(delete("/api/admin/session").session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/admin/session").session(session).header("X-CSRF-TOKEN", csrf(session)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.loggedIn").value(false));
+        mvc.perform(get("/api/admin/session")).andExpect(jsonPath("$.loggedIn").value(false));
+    }
+
+    @Test
+    void adminValidatesPhotoLimitsOwnershipAndRollback() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        loginAdmin(session, csrf(session));
+        String token = csrf(session);
+        var buffer = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", buffer);
+        byte[] png = buffer.toByteArray();
+        var good = new MockMultipartFile("images", "a.png", "image/png", png);
+        var bad = new MockMultipartFile("images", "b.png", "image/png", new byte[] {1, 2, 3});
+        mvc.perform(multipart("/api/admin/activities").file(good).file(bad).param("title", "invalid")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isString());
+        assertEquals(0, db.queryForObject("select count(*) from activity_photo", Integer.class));
+        assertEquals(0, db.queryForObject("select count(*) from activity", Integer.class));
+
+        var oversize = new MockMultipartFile("images", "large.png", "image/png", png) {
+            @Override public long getSize() { return 8L * 1024 * 1024 + 1; }
+        };
+        mvc.perform(multipart("/api/admin/activities").file(oversize).param("title", "oversize")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isPayloadTooLarge());
+        var atLimit = new MockMultipartFile("images", "large.png", "image/png", png) {
+            @Override public long getSize() { return 8L * 1024 * 1024; }
+        };
+        mvc.perform(multipart("/api/admin/activities").file(atLimit).file(atLimit).file(atLimit)
+                        .file(atLimit).file(good).param("title", "oversize request")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isPayloadTooLarge());
+
+        mvc.perform(multipart("/api/admin/activities").param("title", "Invalid date")
+                        .param("activityDate", "2026-02-29").session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isString());
+
+        var result = mvc.perform(multipart("/api/admin/activities").file(good).file(good).param("title", "  Two photos  ")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("Two photos"))
+                .andExpect(jsonPath("$.activityDate").value(LocalDate.now(ZoneId.of("Asia/Seoul")).toString()))
+                .andReturn();
+        var post = json.readTree(result.getResponse().getContentAsString());
+        long id = post.get("id").asLong();
+        String revision = "\"" + post.get("revision").asLong() + "\"";
+        mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id)
+                        .param("title", "wrong owner").param("retainedImageUrls", "https://example.com/other.png")
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id).param("title", "No photos")
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrls").isEmpty());
+        assertEquals(0, db.queryForObject("select count(*) from activity_photo", Integer.class));
+    }
+
+    @Test
+    void concurrentUpdatesWithSameRevisionOnlyCommitOnce() throws Exception {
+        MockHttpSession first = new MockHttpSession();
+        MockHttpSession second = new MockHttpSession();
+        loginAdmin(first, csrf(first));
+        loginAdmin(second, csrf(second));
+        String firstToken = csrf(first);
+        String secondToken = csrf(second);
+        var result = mvc.perform(multipart("/api/admin/activities").param("title", "Same data")
+                        .session(first).header("X-CSRF-TOKEN", firstToken))
+                .andExpect(status().isCreated()).andReturn();
+        var post = json.readTree(result.getResponse().getContentAsString());
+        long id = post.get("id").asLong();
+        String revision = "\"" + post.get("revision").asLong() + "\"";
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var left = executor.submit(() -> updateWhenReady(start, first, firstToken, id, revision));
+            var right = executor.submit(() -> updateWhenReady(start, second, secondToken, id, revision));
+            start.countDown();
+            assertEquals(List.of(200, 409),
+                    List.of(left.get(10, TimeUnit.SECONDS), right.get(10, TimeUnit.SECONDS)).stream().sorted().toList());
+        }
+        assertEquals(post.get("revision").asLong() + 1,
+                db.queryForObject("select revision from activity where id = ?", Long.class, id));
+    }
+
+    private int updateWhenReady(CountDownLatch start, MockHttpSession session, String token,
+                                long id, String revision) throws Exception {
+        start.await();
+        return mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id)
+                        .param("title", "Same data").session(session)
+                        .header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private void loginAdmin(MockHttpSession session, String token) throws Exception {
+        mvc.perform(post("/api/admin/session").session(session).header("X-CSRF-TOKEN", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"  PUBLISHER@example.com  ","password":"integration-test-2026"}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.loggedIn").value(true));
     }
 
     private String requestVerification(MockHttpSession session, String email, String token) throws Exception {
