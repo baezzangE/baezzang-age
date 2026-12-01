@@ -60,8 +60,8 @@ VALUES ('member@example.com', 0);
 ## 새 프론트와 관리자 페이지 실행
 
 1. 기존 MySQL의 `DB_USERNAME`, `DB_PASSWORD`와 최초 관리자용 `ADMIN_EMAIL`, `ADMIN_PASSWORD`를 서버 환경 변수에 설정해 Spring Boot를 실행합니다. 최초 실행에서 관리자 비밀번호는 BCrypt 해시로 MySQL에 저장됩니다. MySQL에 관리자 계정이 하나라도 있으면 초기화 설정으로 계정을 더 만들거나 비밀번호를 변경하지 않습니다. 초기화가 끝나면 관리자 초기화 환경 변수를 제거해도 로그인할 수 있습니다.
-2. 같은 컴퓨터라면 `cd frontend-updated` 후 `node server.mjs`를 실행합니다. 별도 컴퓨터라면 `CLUBSITE_API_ORIGIN`에 접근 가능한 Spring Boot 주소를 설정합니다.
-3. `http://127.0.0.1:3000/html/admin.html`에서 이메일과 비밀번호로 로그인합니다. 자료실은 기존 Node 이메일 인증 설정을 사용합니다.
+2. 같은 컴퓨터라면 `cd frontend` 후 `node server.mjs`를 실행합니다. 별도 컴퓨터라면 `CLUBSITE_API_ORIGIN`에 접근 가능한 Spring Boot 주소를 설정합니다.
+3. `http://127.0.0.1:3000/admin`에서 이메일과 비밀번호로 로그인합니다. 자료실 이메일 인증은 Spring Boot의 SMTP 설정을 사용합니다.
 
 | 요청 | 동작 |
 | --- | --- |
@@ -84,8 +84,8 @@ VALUES ('member@example.com', 0);
 새 프론트는 목록 조회와 저장을 Spring Boot/MySQL로 전달합니다. 기존 ZIP에 저장된 SQLite 게시물과 사진은 프로젝트 루트에서 다음 명령으로 옮길 수 있습니다.
 
 ```bash
-python3 scripts/import-frontend-activities.py /path/to/frontend.zip --check
-python3 scripts/import-frontend-activities.py /path/to/frontend.zip
+python3 backend/scripts/import-frontend-activities.py /path/to/frontend.zip --check
+python3 backend/scripts/import-frontend-activities.py /path/to/frontend.zip
 ```
 
 첫 명령은 원본 ZIP의 게시물과 사진 개수만 확인합니다. 두 번째 명령은 로컬의 Spring Boot(기본 포트 8080)에 관리자 로그인 후 실제 데이터를 보냅니다. 로컬 HTTP 이전에는 `SESSION_COOKIE_SECURE=false` 설정으로 서버를 실행합니다. 이미 이전된 게시물은 SQLite 원본 ID로 확인해 다시 저장하지 않습니다. SQLite에서 삭제된 행과 별도로 코드에 들어 있던 날짜 없는 예시 활동은 이전 대상에서 제외됩니다. 실제 운영 DB에 반영하기 전에는 대상 DB 연결을 확인하세요.

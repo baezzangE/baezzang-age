@@ -1,11 +1,10 @@
 import { archiveActivityDates, archiveYear, archivedActivities } from "./activity-archive.mjs";
+import { api } from "./clubsite-api.js";
+
+const activityDatePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 async function fetchActivities(path) {
-  const response = await fetch(path);
-  if (!response.ok) {
-    throw new Error(`Activity API returned ${response.status}`);
-  }
-  const data = await response.json();
+  const data = await api(path);
   if (!Array.isArray(data)) throw new Error("Invalid activity response");
   return data;
 }
@@ -54,18 +53,23 @@ function getActivityImages(activity) {
   return activity.imageUrls?.length ? activity.imageUrls : (activity.imageUrl ? [activity.imageUrl] : []);
 }
 
+function getActivityDate(activity) {
+  const date = activity.activityDate || archiveActivityDates[activity.id];
+  return activityDatePattern.test(date ?? "") ? date : "";
+}
+
 function populateActivityDetail(card, activity) {
   const title = card.querySelector("h2");
   title.textContent = activity.title;
   card.setAttribute("aria-labelledby", title.id);
 
   const date = card.querySelector(".detail-date");
-  const activityDate = activity.activityDate || archiveActivityDates[activity.id];
-  const dateParts = /^\d{4}-(\d{2})-(\d{2})$/.exec(activityDate ?? "");
+  const activityDate = getActivityDate(activity);
+  const dateParts = activityDatePattern.exec(activityDate);
   if (dateParts) {
-    const [, month, day] = dateParts;
+    const [, year, month, day] = dateParts;
     date.dateTime = activityDate;
-    date.textContent = `${Number(month)}월 ${Number(day)}일`;
+    date.textContent = `${year}년 ${Number(month)}월 ${Number(day)}일`;
     date.hidden = false;
   }
 
@@ -99,6 +103,7 @@ async function initActivityPage() {
   const list = document.querySelector("#activity-list");
   const detail = document.querySelector("#activity-detail");
   const detailTemplate = document.querySelector("#activity-detail-template");
+  const freshmanWelcomeActivity = archivedActivities.find(({ id }) => id === "archive-freshman-welcome");
   let latestRequest = 0;
 
   function openDetail(activity, trigger) {
@@ -125,7 +130,10 @@ async function initActivityPage() {
   }
 
   function renderCards(activities) {
-    cardsContainer.replaceChildren(...activities.map((activity) => {
+    const orderedActivities = activities
+      .map((activity) => ({ activity, date: getActivityDate(activity) }))
+      .sort((a, b) => a.date && b.date ? a.date.localeCompare(b.date) : Number(!a.date) - Number(!b.date));
+    cardsContainer.replaceChildren(...orderedActivities.map(({ activity }) => {
       const trigger = template.content.firstElementChild.cloneNode(true);
       const cover = trigger.querySelector(".activity-cover");
       const title = trigger.querySelector(".activity-cover-title");
@@ -159,7 +167,13 @@ async function initActivityPage() {
     try {
       const activities = await fetchActivities(`/api/activities?year=${encodeURIComponent(year)}`);
       if (request !== latestRequest) return;
-      renderCards(activities);
+      if (year === archiveYear && !activities.length) {
+        showArchive();
+        return;
+      }
+      const showWelcome = year === archiveYear && freshmanWelcomeActivity &&
+        !activities.some(({ id }) => id === freshmanWelcomeActivity.id);
+      renderCards(showWelcome ? [freshmanWelcomeActivity, ...activities] : activities);
       showMessage(activities.length ? "" : "이 연도에는 등록된 활동이 없어요.");
     } catch {
       if (request !== latestRequest) return;
@@ -171,11 +185,8 @@ async function initActivityPage() {
   yearFilter.hidden = true;
   showMessage("활동 연도를 불러오는 중이에요.");
   try {
-    const years = await fetchActivities("/api/activities/years");
-    if (!years.length) {
-      showMessage("아직 등록된 활동이 없어요.");
-      return;
-    }
+    const storedYears = await fetchActivities("/api/activities/years");
+    const years = [...new Set([archiveYear, ...storedYears.map(String)])].sort().reverse();
 
     yearSelect.replaceChildren(...years.map((year) => new Option(`${year}년`, year)));
     yearSelect.value = String(years[0]);
