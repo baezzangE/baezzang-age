@@ -23,9 +23,3 @@ body {
   color: inherit;
   text-underline-offset: 3px;
 }
-
-.site-footer .admin-link {
-  margin-inline-start: 0.4rem;
-  color: #586d86;
-  font-size: 0.75rem;
-}

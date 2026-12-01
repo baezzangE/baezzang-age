@@ -1,4 +1,6 @@
-﻿const loginView = document.querySelector("#login-view");
+import { api, postJson } from "./clubsite-api.js";
+
+const loginView = document.querySelector("#login-view");
 const loginForm = document.querySelector("#login-form");
 const loginStatus = document.querySelector("#login-status");
 const dashboard = document.querySelector("#dashboard");
@@ -15,24 +17,12 @@ const previewList = document.querySelector("#photo-previews");
 const captionLength = document.querySelector("#caption-length");
 const saveButton = document.querySelector("#save-post");
 const logoutButton = document.querySelector("#logout");
-const adminHeaders = { "X-Activity-Admin": "1" };
 let editing;
 let retainedImages = [];
 let selectedFiles = [];
 let activePhoto = 0;
 let previewUrls = [];
 let listRequest = 0;
-
-async function api(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data) {
-    const error = new Error(data?.message ?? "서버 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
 
 function show(view) {
   loginView.hidden = view !== loginView;
@@ -143,12 +133,15 @@ function openEditor(post = null) {
   form.elements.title.focus();
 }
 
-function postUrl(post, originalYear) {
-  return `/api/admin/activities/${encodeURIComponent(post.id)}?year=${encodeURIComponent(originalYear)}`;
+function postUrl(post) {
+  return `/api/admin/activities/${encodeURIComponent(post.id)}`;
 }
 
 function revisionHeaders(post) {
-  return { ...adminHeaders, "If-Match": `"${post.revision}"` };
+  if (post.revision == null || post.revision === "") {
+    throw new Error("게시물의 수정 버전을 받지 못했어요. 목록을 새로 불러와 주세요.");
+  }
+  return { "If-Match": `"${post.revision}"` };
 }
 
 function renderPost(post) {
@@ -189,9 +182,10 @@ function renderPost(post) {
     const originalYear = year.value;
     edit.disabled = remove.disabled = true;
     try {
-      await api(postUrl(post, originalYear), { method: "DELETE", headers: revisionHeaders(post) });
+      await api(postUrl(post), { method: "DELETE", headers: revisionHeaders(post) });
     } catch (error) {
       if (error.status === 401) showLogin(error.message);
+      else if (error.status === 409) await refreshDashboard(originalYear, error.message);
       else listStatus.textContent = error.message;
       return;
     } finally {
@@ -207,6 +201,10 @@ function renderPost(post) {
 async function loadPosts(message = "") {
   const request = ++listRequest;
   postList.replaceChildren();
+  if (!year.value) {
+    listStatus.textContent = message || "등록된 게시물이 없어요.";
+    return;
+  }
   listStatus.textContent = "게시물을 불러오는 중이에요.";
   try {
     const posts = await api(`/api/activities?year=${encodeURIComponent(year.value)}`);
@@ -249,11 +247,7 @@ loginForm.addEventListener("submit", async (event) => {
   fields.disabled = true;
   loginStatus.textContent = "로그인하는 중이에요.";
   try {
-    await api("/api/admin/session", {
-      method: "POST",
-      headers: { ...adminHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify(credentials),
-    });
+    await postJson("/api/admin/session", credentials);
     loginForm.reset();
     show(dashboard);
     await refreshDashboard();
@@ -268,7 +262,7 @@ loginForm.addEventListener("submit", async (event) => {
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
   try {
-    await api("/api/admin/session", { method: "DELETE", headers: adminHeaders });
+    await api("/api/admin/session", { method: "DELETE" });
     showLogin();
   } catch (error) {
     listStatus.textContent = error.message;
@@ -290,7 +284,11 @@ imageInput.addEventListener("change", () => {
   if (!files.length) return;
   const existing = retainedImages.length + selectedFiles.length;
   if (existing + files.length > 8 || files.some((file) => file.size > 8 * 1024 * 1024)) {
-    editorStatus.textContent = "사진은 최대 8장, 한 장당 8MB까지 추가할 수 있어요.";
+    editorStatus.textContent = "사진은 최대 8장, 한 장당 8MiB까지 추가할 수 있어요.";
+    return;
+  }
+  if ([...selectedFiles, ...files].reduce((total, file) => total + file.size, 0) > 32 * 1024 * 1024) {
+    editorStatus.textContent = "한 번에 올리는 새 사진의 전체 크기는 32MiB 이하여야 해요.";
     return;
   }
   activePhoto = existing;
@@ -319,14 +317,14 @@ form.addEventListener("submit", async (event) => {
   editorStatus.textContent = "게시물을 저장하는 중이에요.";
   let saved;
   try {
-    saved = await api(original ? postUrl(original.post, original.year) : "/api/admin/activities", {
+    saved = await api(original ? postUrl(original.post) : "/api/admin/activities", {
       method: original ? "PUT" : "POST",
-      headers: original ? revisionHeaders(original.post) : adminHeaders,
+      headers: original ? revisionHeaders(original.post) : undefined,
       body,
     });
   } catch (error) {
     if (error.status === 401) showLogin(error.message);
-    else if (error.status === 409) {
+    else if (error.status === 409 && original) {
       show(dashboard);
       await refreshDashboard(original.year, error.message);
     } else editorStatus.textContent = error.message;
@@ -336,13 +334,13 @@ form.addEventListener("submit", async (event) => {
   }
   resetEditor();
   show(dashboard);
-  await refreshDashboard(saved.activityDate?.slice(0, 4) || original?.year, original ? "수정했어요." : "등록했어요.");
+  await refreshDashboard(saved?.activityDate?.slice(0, 4) || original?.year, original ? "수정했어요." : "등록했어요.");
 });
 
 async function init() {
   try {
     const session = await api("/api/admin/session");
-    if (session.loggedIn) {
+    if (session?.loggedIn) {
       show(dashboard);
       await refreshDashboard();
     } else showLogin();
