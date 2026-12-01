@@ -1,8 +1,15 @@
 import { api, postJson } from "./clubsite-api.js";
 
 const loginView = document.querySelector("#login-view");
-const loginForm = document.querySelector("#login-form");
+const emailForm = document.querySelector("#email-form");
+const codeForm = document.querySelector("#code-form");
+const email = document.querySelector("#email");
+const code = document.querySelector("#code");
+const emailFields = document.querySelector("#email-fields");
+const codeFields = document.querySelector("#code-fields");
+const sendCode = document.querySelector("#send-code");
 const loginStatus = document.querySelector("#login-status");
+const startupStatus = document.querySelector("#startup-status");
 const dashboard = document.querySelector("#dashboard");
 const year = document.querySelector("#admin-year");
 const postList = document.querySelector("#post-list");
@@ -17,6 +24,8 @@ const previewList = document.querySelector("#photo-previews");
 const captionLength = document.querySelector("#caption-length");
 const saveButton = document.querySelector("#save-post");
 const logoutButton = document.querySelector("#logout");
+const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
+let requestedEmail;
 let editing;
 let retainedImages = [];
 let selectedFiles = [];
@@ -28,7 +37,16 @@ function show(view) {
   loginView.hidden = view !== loginView;
   dashboard.hidden = view !== dashboard;
   editor.hidden = view !== editor;
-  document.querySelector("#startup-status").hidden = true;
+  startupStatus.hidden = true;
+}
+
+function resetLogin() {
+  requestedEmail = undefined;
+  emailForm.reset();
+  codeForm.reset();
+  email.readOnly = false;
+  codeForm.hidden = true;
+  sendCode.textContent = "인증번호 받기";
 }
 
 function showLogin(message = "") {
@@ -36,7 +54,7 @@ function showLogin(message = "") {
   postList.replaceChildren();
   resetEditor();
   editing = null;
-  loginForm.reset();
+  resetLogin();
   loginStatus.textContent = message;
   show(loginView);
 }
@@ -120,7 +138,7 @@ function resetEditor() {
 
 function openEditor(post = null) {
   resetEditor();
-  editing = post ? { post, year: year.value } : null;
+  editing = post;
   retainedImages = [...postImages(post)];
   form.elements.title.value = post?.title ?? "";
   form.elements.content.value = post?.content ?? "";
@@ -134,14 +152,7 @@ function openEditor(post = null) {
 }
 
 function postUrl(post) {
-  return `/api/admin/activities/${encodeURIComponent(post.id)}`;
-}
-
-function revisionHeaders(post) {
-  if (post.revision == null || post.revision === "") {
-    throw new Error("게시물의 수정 버전을 받지 못했어요. 목록을 새로 불러와 주세요.");
-  }
-  return { "If-Match": `"${post.revision}"` };
+  return `/api/activities/${encodeURIComponent(post.id)}`;
 }
 
 function renderPost(post) {
@@ -179,13 +190,11 @@ function renderPost(post) {
   remove.setAttribute("aria-label", `${post.title} 삭제`);
   remove.addEventListener("click", async () => {
     if (!window.confirm(`‘${post.title}’ 게시물을 삭제할까요?`)) return;
-    const originalYear = year.value;
     edit.disabled = remove.disabled = true;
     try {
-      await api(postUrl(post), { method: "DELETE", headers: revisionHeaders(post) });
+      await api(postUrl(post), { method: "DELETE" });
     } catch (error) {
       if (error.status === 401) showLogin(error.message);
-      else if (error.status === 409) await refreshDashboard(originalYear, error.message);
       else listStatus.textContent = error.message;
       return;
     } finally {
@@ -239,30 +248,54 @@ async function refreshDashboard(preferredYear, message = "") {
   await loadPosts(message);
 }
 
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const fields = loginForm.querySelector("fieldset");
-  if (fields.disabled) return;
-  const credentials = Object.fromEntries(new FormData(loginForm));
-  fields.disabled = true;
-  loginStatus.textContent = "로그인하는 중이에요.";
+async function submitLogin(message, action) {
+  if (emailFields.disabled) return;
+  emailFields.disabled = codeFields.disabled = true;
+  loginStatus.textContent = message;
   try {
-    await postJson("/api/admin/session", credentials);
-    loginForm.reset();
-    show(dashboard);
-    await refreshDashboard();
+    await action();
   } catch (error) {
     loginStatus.textContent = error.message;
-    loginForm.elements.password.value = "";
   } finally {
-    fields.disabled = false;
+    emailFields.disabled = codeFields.disabled = false;
   }
+}
+
+emailForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitLogin("인증번호를 요청하는 중이에요.", async () => {
+    const address = email.value.trim().toLowerCase();
+    await postJson("/api/auth/email/request", { email: address });
+    requestedEmail = address;
+    email.readOnly = true;
+    codeForm.reset();
+    codeForm.hidden = false;
+    sendCode.textContent = "인증번호 다시 받기";
+    loginStatus.textContent = "동아리에 등록된 이메일이면 인증번호가 도착해요. 5분 안에 입력해 주세요.";
+  });
+  if (!codeForm.hidden) code.focus();
+});
+
+codeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!requestedEmail) return;
+  await submitLogin("인증번호를 확인하는 중이에요.", async () => {
+    await postJson("/api/auth/email/verify", { email: requestedEmail, code: code.value });
+    resetLogin();
+    await openSession();
+  });
+});
+
+document.querySelector("#change-email").addEventListener("click", () => {
+  resetLogin();
+  loginStatus.textContent = "";
+  email.focus();
 });
 
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
   try {
-    await api("/api/admin/session", { method: "DELETE" });
+    await api("/api/auth/logout", { method: "POST" });
     showLogin();
   } catch (error) {
     listStatus.textContent = error.message;
@@ -283,12 +316,8 @@ imageInput.addEventListener("change", () => {
   imageInput.value = "";
   if (!files.length) return;
   const existing = retainedImages.length + selectedFiles.length;
-  if (existing + files.length > 8 || files.some((file) => file.size > 8 * 1024 * 1024)) {
-    editorStatus.textContent = "사진은 최대 8장, 한 장당 8MiB까지 추가할 수 있어요.";
-    return;
-  }
-  if ([...selectedFiles, ...files].reduce((total, file) => total + file.size, 0) > 32 * 1024 * 1024) {
-    editorStatus.textContent = "한 번에 올리는 새 사진의 전체 크기는 32MiB 이하여야 해요.";
+  if (existing + files.length > 10 || files.some((file) => file.size > 4 * 1024 * 1024)) {
+    editorStatus.textContent = "사진은 최대 10장, 한 장당 4MiB까지 추가할 수 있어요.";
     return;
   }
   activePhoto = existing;
@@ -302,50 +331,62 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const fields = form.querySelector("fieldset");
   if (fields.disabled) return;
-  const body = new FormData(form);
-  const title = String(body.get("title")).trim();
+  const title = form.elements.title.value.trim();
   if (!title) {
     editorStatus.textContent = "제목을 입력해 주세요.";
     form.elements.title.focus();
     return;
   }
-  body.set("title", title);
-  selectedFiles.forEach((file) => body.append("images", file));
-  retainedImages.forEach((url) => body.append("retainedImageUrls", url));
   const original = editing;
+  const activity = {
+    title,
+    content: form.elements.content.value,
+    activityDate: original?.activityDate ?? seoulDate.format(new Date()),
+    imageUrls: retainedImages,
+  };
+  const body = new FormData();
+  body.append("activity", new Blob([JSON.stringify(activity)], { type: "application/json" }));
+  selectedFiles.forEach((file) => body.append("photos", file));
   fields.disabled = true;
   editorStatus.textContent = "게시물을 저장하는 중이에요.";
   let saved;
   try {
-    saved = await api(original ? postUrl(original.post) : "/api/admin/activities", {
+    saved = await api(original ? postUrl(original) : "/api/activities", {
       method: original ? "PUT" : "POST",
-      headers: original ? revisionHeaders(original.post) : undefined,
       body,
     });
   } catch (error) {
     if (error.status === 401) showLogin(error.message);
-    else if (error.status === 409 && original) {
-      show(dashboard);
-      await refreshDashboard(original.year, error.message);
-    } else editorStatus.textContent = error.message;
+    else editorStatus.textContent = error.message;
     return;
   } finally {
     fields.disabled = false;
   }
   resetEditor();
   show(dashboard);
-  await refreshDashboard(saved?.activityDate?.slice(0, 4) || original?.year, original ? "수정했어요." : "등록했어요.");
+  await refreshDashboard(saved?.activityDate?.slice(0, 4) ?? activity.activityDate.slice(0, 4),
+    original ? "수정했어요." : "등록했어요.");
 });
 
+async function openSession() {
+  const session = await api("/api/auth/session", { signal: AbortSignal.timeout(5000) });
+  if (session?.publisher === true) {
+    resetLogin();
+    show(dashboard);
+    await refreshDashboard();
+  } else if (session?.publisher === false) {
+    showLogin("활동기록을 관리하려면 운영진 이메일로 인증해 주세요.");
+  } else {
+    throw new Error("관리자 권한을 확인할 수 없어요. 사이트 서버의 /admin 주소에서 다시 열어 주세요.");
+  }
+}
+
 async function init() {
+  startupStatus.textContent = "관리자 세션을 확인하는 중이에요.";
   try {
-    const session = await api("/api/admin/session");
-    if (session?.loggedIn) {
-      show(dashboard);
-      await refreshDashboard();
-    } else showLogin();
+    await openSession();
   } catch (error) {
-    showLogin(error.message);
+    showLogin(error.status === 401 ? "" : error.message);
   }
 }
 

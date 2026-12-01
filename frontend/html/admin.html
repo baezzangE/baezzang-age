@@ -12,14 +12,20 @@
     <main>
       <section id="login-view" class="login-card" aria-labelledby="login-title" hidden>
         <h1 id="login-title">관리자</h1>
-        <p>동아리 관리자 계정으로 로그인해 주세요.</p>
-        <form id="login-form" method="post">
-          <fieldset>
-            <label for="email">아이디(이메일)</label>
+        <p>동아리에 등록된 운영진 이메일로 인증해 주세요.</p>
+        <form id="email-form" method="post">
+          <fieldset id="email-fields">
+            <label for="email">이메일</label>
             <input id="email" name="email" type="email" autocomplete="username" required />
-            <label for="password">비밀번호</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" required />
+            <button id="send-code" class="primary" type="submit">인증번호 받기</button>
+          </fieldset>
+        </form>
+        <form id="code-form" method="post" hidden>
+          <fieldset id="code-fields">
+            <label for="code">인증번호</label>
+            <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
             <button class="primary" type="submit">로그인</button>
+            <button id="change-email" type="button">이메일 변경</button>
           </fieldset>
         </form>
         <p id="login-status" class="status" role="status"></p>
@@ -55,14 +61,14 @@
                 <img id="main-preview" alt="" hidden />
                 <button id="choose-photos" type="button">사진 추가</button>
                 <ul id="photo-previews" aria-label="게시물 사진" hidden></ul>
-                <input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+                <input id="images" type="file" accept="image/jpeg,image/png" multiple hidden />
               </div>
               <div class="editor-fields">
                 <div class="editor-author">
                   <img src="/img/club-intro-logo.png" alt="" width="30" height="30" />
                   <span>관리자</span>
                 </div>
-                <input id="title" name="title" aria-label="제목" placeholder="제목 추가..." maxlength="120" required />
+                <input id="title" name="title" aria-label="제목" placeholder="제목 추가..." maxlength="100" required />
                 <textarea id="content" name="content" aria-label="본문" placeholder="캡션 추가..." maxlength="2200" rows="7"></textarea>
                 <p id="caption-length" aria-hidden="true">0/2200</p>
                 <p id="editor-status" class="status" role="status"></p>
@@ -72,7 +78,7 @@
         </form>
       </section>
 
-      <p id="startup-status" class="status" role="status">관리자 세션을 확인하는 중이에요.</p>
+      <p id="startup-status" class="status" role="status">관리자 화면을 불러오지 못했다면 사이트 서버의 /admin 주소에서 다시 열어 주세요.</p>
     </main>
 
     <footer class="site-footer">

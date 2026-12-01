@@ -3,6 +3,7 @@
 }
 
 html {
+  color-scheme: only light;
   scrollbar-gutter: stable;
 }
 
