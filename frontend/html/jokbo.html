@@ -20,22 +20,34 @@
         <a href="./monitoring.html">모니터링</a>
       </nav>
     </header>
-    
+
     <main class="jokbo-card">
       <h1>자료집</h1>
       <p>동아리에 등록한 이메일을 인증하면 자료실을 열 수 있어요.</p>
       <form id="email-form">
         <label for="email">이메일</label>
-        <input id="email" type="email" maxlength="254" autocomplete="email" required />
+        <input
+          id="email"
+          type="email"
+          maxlength="254"
+          autocomplete="email"
+          required
+        />
         <button type="submit" disabled>인증번호 받기</button>
       </form>
       <form id="code-form" hidden>
         <label for="code">인증번호</label>
-        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]{6}" maxlength="6" required />
+        <input
+          id="code"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          required
+        />
         <button type="submit">인증하고 자료실 열기</button>
       </form>
-      <button id="change-email" type="button" hidden>이메일 변경</button>
       <p id="jokbo-status" role="status"></p>
       <noscript>이메일 인증을 사용하려면 자바스크립트를 켜주세요.</noscript>
     </main>
