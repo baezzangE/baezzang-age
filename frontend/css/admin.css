@@ -300,6 +300,18 @@ button.primary:hover:not(:disabled) {
   font-size: 0.875rem;
   font-weight: 600;
 }
+.activity-date-field {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  font-size: 0.875rem;
+}
+.activity-date-field label {
+  font-weight: 600;
+}
+.activity-date-field small {
+  color: #586d86;
+}
 .editor-fields textarea {
   resize: vertical;
   font-size: 0.875rem;

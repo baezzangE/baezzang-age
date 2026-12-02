@@ -2,6 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="only light" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>아치셈틀 - 관리자</title>
     <link rel="stylesheet" href="/css/admin.css" />
@@ -63,6 +64,11 @@
                   <span>관리자</span>
                 </div>
                 <input id="title" name="title" aria-label="제목" placeholder="제목 추가..." maxlength="120" required />
+                <div class="activity-date-field">
+                  <label for="activity-date">활동 날짜</label>
+                  <input id="activity-date" name="activityDate" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="activity-date-help" required />
+                  <small id="activity-date-help">선택한 날짜의 연도에 게시물이 표시돼요.</small>
+                </div>
                 <textarea id="content" name="content" aria-label="본문" placeholder="캡션 추가..." maxlength="2200" rows="7"></textarea>
                 <p id="caption-length" aria-hidden="true">0/2200</p>
                 <p id="editor-status" class="status" role="status"></p>

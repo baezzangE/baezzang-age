@@ -231,6 +231,41 @@ class ClubsiteApplicationTests {
     }
 
     @Test
+    void adminCanSetActivityDateMoveToAnotherYearAndDelete() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        loginAdmin(session, csrf(session));
+        String token = csrf(session);
+
+        var created = mvc.perform(multipart("/api/admin/activities")
+                        .param("title", "Year-end activity").param("activityDate", "2025-12-31")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.activityDate").value("2025-12-31")).andReturn();
+        var post = json.readTree(created.getResponse().getContentAsString());
+        long id = post.get("id").asLong();
+        String revision = "\"" + post.get("revision").asLong() + "\"";
+        mvc.perform(get("/api/activities/years")).andExpect(content().json("[2025]"));
+        mvc.perform(get("/api/activities").param("year", "2025")).andExpect(jsonPath("$[0].id").value(id));
+
+        var updated = mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id)
+                        .param("title", "New-year activity").param("activityDate", "2026-01-01")
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activityDate").value("2026-01-01")).andReturn();
+        mvc.perform(get("/api/activities/years")).andExpect(content().json("[2026]"));
+        mvc.perform(get("/api/activities").param("year", "2025")).andExpect(content().json("[]"));
+        mvc.perform(get("/api/activities").param("year", "2026"))
+                .andExpect(jsonPath("$[0].title").value("New-year activity"));
+
+        long updatedRevision = json.readTree(updated.getResponse().getContentAsString()).get("revision").asLong();
+        mvc.perform(delete("/api/admin/activities/{id}", id)
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", "\"" + updatedRevision + "\""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(true));
+        mvc.perform(get("/api/activities").param("year", "2026")).andExpect(content().json("[]"));
+        mvc.perform(get("/api/activities/years")).andExpect(content().json("[]"));
+    }
+
+    @Test
     void publicListsUseRealYearsAndDeterministicOrder() throws Exception {
         mvc.perform(get("/api/activities/years")).andExpect(content().json("[]"));
         mvc.perform(get("/api/activities").param("year", "2026")).andExpect(content().json("[]"));

@@ -17,6 +17,7 @@ const previewList = document.querySelector("#photo-previews");
 const captionLength = document.querySelector("#caption-length");
 const saveButton = document.querySelector("#save-post");
 const logoutButton = document.querySelector("#logout");
+const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 let editing;
 let retainedImages = [];
 let selectedFiles = [];
@@ -123,6 +124,7 @@ function openEditor(post = null) {
   editing = post ? { post, year: year.value } : null;
   retainedImages = [...postImages(post)];
   form.elements.title.value = post?.title ?? "";
+  form.elements.activityDate.value = post?.activityDate ?? seoulDate.format(new Date());
   form.elements.content.value = post?.content ?? "";
   updateCaptionLength();
   document.querySelector("#editor-title").textContent = post ? "활동기록 수정" : "새 활동기록 만들기";
@@ -310,6 +312,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   body.set("title", title);
+  const activityDate = form.elements.activityDate.value;
   selectedFiles.forEach((file) => body.append("images", file));
   retainedImages.forEach((url) => body.append("retainedImageUrls", url));
   const original = editing;
@@ -334,7 +337,7 @@ form.addEventListener("submit", async (event) => {
   }
   resetEditor();
   show(dashboard);
-  await refreshDashboard(saved?.activityDate?.slice(0, 4) || original?.year, original ? "수정했어요." : "등록했어요.");
+  await refreshDashboard((saved?.activityDate ?? activityDate).slice(0, 4), original ? "수정했어요." : "등록했어요.");
 });
 
 async function init() {
