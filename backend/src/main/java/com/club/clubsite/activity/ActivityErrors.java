@@ -34,6 +34,6 @@ class MultipartLimitErrors {
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String, String>> limit() {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(Map.of("message", "사진 파일이나 전체 요청 용량이 너무 커요."));
+                .body(Map.of("message", "파일이나 전체 요청 용량이 너무 커요."));
     }
 }

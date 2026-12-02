@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="only light" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>아치셈틀 - 자료집 관리</title>
+    <link rel="stylesheet" href="/css/admin.css" />
+    <link rel="stylesheet" href="/css/site-footer.css" />
+    <script src="/js/archive-admin.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <section id="dashboard" aria-labelledby="archive-title" hidden>
+        <header class="dashboard-header">
+          <div>
+            <a href="/admin">활동기록 관리</a>
+            <h1 id="archive-title">자료집 관리</h1>
+            <a href="/html/jokbo.html">회원용 자료집 보기</a>
+          </div>
+          <button id="archive-logout" type="button">로그아웃</button>
+        </header>
+
+        <div class="post-toolbar">
+          <button id="archive-add" class="primary" type="button">과목 추가</button>
+        </div>
+        <p id="archive-status" class="status" role="status"></p>
+        <section class="archive-term" aria-labelledby="archive-first-title">
+          <h2 id="archive-first-title">1학기</h2>
+          <ol id="archive-first"></ol>
+        </section>
+        <section class="archive-term" aria-labelledby="archive-second-title">
+          <h2 id="archive-second-title">2학기</h2>
+          <ol id="archive-second"></ol>
+        </section>
+
+        <dialog id="archive-editor" aria-labelledby="archive-editor-title">
+          <form id="archive-form" method="post" enctype="multipart/form-data">
+            <h2 id="archive-editor-title"></h2>
+            <fieldset class="archive-fields">
+              <label>학기
+                <select name="semester">
+                  <option value="1">1학기</option>
+                  <option value="2">2학기</option>
+                </select>
+              </label>
+              <label>표에서 위치
+                <select name="position"></select>
+              </label>
+              <label>과목명
+                <input name="name" maxlength="120" required autofocus />
+              </label>
+              <label>교수님 이름
+                <input name="professor" maxlength="100" />
+              </label>
+              <label class="archive-wide">메모
+                <textarea name="memo" maxlength="1000" rows="3"></textarea>
+              </label>
+              <div class="archive-upload">
+                <label>중간고사 파일
+                  <input name="midtermFiles" type="file" multiple />
+                </label>
+                <ul id="archive-midterm-files" aria-label="등록된 중간고사 파일"></ul>
+              </div>
+              <div class="archive-upload">
+                <label>기말고사 파일
+                  <input name="finalFiles" type="file" multiple />
+                </label>
+                <ul id="archive-final-files" aria-label="등록된 기말고사 파일"></ul>
+              </div>
+              <p class="status archive-wide">파일당 최대 8 MiB</p>
+              <div class="archive-actions archive-wide">
+                <button id="archive-cancel" type="button">취소</button>
+                <button class="primary" type="submit">저장</button>
+              </div>
+            </fieldset>
+            <p id="archive-form-status" class="status" role="status"></p>
+          </form>
+        </dialog>
+      </section>
+      <p id="archive-startup" class="status" role="status">관리자 세션을 확인하는 중이에요.</p>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p><strong>셈틀</strong> | 위치: 공학1관 308호 | 문의: 동아리 이메일</p>
+        <p>&copy; 2026 아치셈틀. Built by Project 배짱이.</p>
+        <p>Korea Maritime &amp; Ocean University.</p>
+      </div>
+    </footer>
+  </body>
+</html>

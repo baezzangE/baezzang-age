@@ -56,8 +56,30 @@
           <h2 id="library-title" tabindex="-1">자료 목록</h2>
           <button id="library-logout" type="button">로그아웃</button>
         </div>
-        <p id="library-empty" hidden>아직 등록된 자료가 없어요.</p>
-        <ul id="library-files" role="list" hidden></ul>
+        <div id="library-semesters"></div>
+        <section id="library-extra" aria-labelledby="library-extra-title" hidden>
+          <h3 id="library-extra-title">미분류 자료</h3>
+          <ul id="library-files" class="library-file-list" role="list"></ul>
+        </section>
+        <template id="library-semester-template">
+          <section class="library-semester">
+            <h3 class="library-semester-title"></h3>
+            <div class="library-table-scroll" role="region" tabindex="0">
+              <table class="library-table">
+                <thead>
+                  <tr>
+                    <th scope="col">과목</th>
+                    <th scope="col">교수</th>
+                    <th scope="col">중간고사</th>
+                    <th scope="col">기말고사</th>
+                    <th scope="col">메모</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </template>
       </section>
       <p id="jokbo-status" role="status"></p>
       <noscript>이메일 인증을 사용하려면 자바스크립트를 켜주세요.</noscript>

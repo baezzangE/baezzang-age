@@ -3,7 +3,9 @@ import { api, postJson } from "./clubsite-api.js";
 const verification = document.querySelector("#jokbo-verification");
 const library = document.querySelector("#jokbo-library");
 const libraryTitle = document.querySelector("#library-title");
-const libraryEmpty = document.querySelector("#library-empty");
+const librarySemesters = document.querySelector("#library-semesters");
+const semesterTemplate = document.querySelector("#library-semester-template");
+const libraryExtra = document.querySelector("#library-extra");
 const libraryFiles = document.querySelector("#library-files");
 const logout = document.querySelector("#library-logout");
 const emailForm = document.querySelector("#email-form");
@@ -13,7 +15,6 @@ const code = document.querySelector("#code");
 const codeLabel = codeForm.querySelector("label");
 const send = emailForm.querySelector("button");
 const verify = codeForm.querySelector("button");
-const changeEmail = document.querySelector("#change-email");
 const status = document.querySelector("#jokbo-status");
 let requestedEmail;
 let verified = false;
@@ -21,15 +22,77 @@ const openLabel = verify.textContent;
 
 async function submit(action) {
   if (send.disabled) return;
-  send.disabled = verify.disabled = changeEmail.disabled = logout.disabled = true;
+  send.disabled = verify.disabled = logout.disabled = true;
   status.textContent = "처리 중이에요…";
   try {
     await action();
   } catch (error) {
     status.textContent = error.message;
   } finally {
-    send.disabled = verify.disabled = changeEmail.disabled = logout.disabled = false;
+    send.disabled = verify.disabled = logout.disabled = false;
   }
+}
+
+function fileLinks(files) {
+  return files.map(({ filename, id }) => {
+    const row = document.createElement("li");
+    const link = document.createElement("a");
+    if (id == null) {
+      link.href = "/api/archive/download?" + new URLSearchParams({ filename });
+    } else {
+      link.href = `/api/archive/files/${encodeURIComponent(id)}`;
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+    link.textContent = filename;
+    row.append(link);
+    return row;
+  });
+}
+
+function renderExam(cell, attachments, filenames, available, assigned) {
+  const files = [...new Set(filenames ?? [])].filter((filename) => available.has(filename));
+  if (!files.length && !attachments?.length) {
+    cell.textContent = "—";
+    return;
+  }
+  const links = document.createElement("ul");
+  links.className = "library-file-list";
+  links.setAttribute("role", "list");
+  links.replaceChildren(...fileLinks([...(attachments ?? []), ...files.map((filename) => ({ filename }))]));
+  cell.append(links);
+  files.forEach((filename) => assigned.add(filename));
+}
+
+function renderSemester(number, courses, available, assigned) {
+  const semester = semesterTemplate.content.cloneNode(true);
+  const title = semester.querySelector("h3");
+  title.id = `library-semester-${number}`;
+  title.textContent = `${number}학기`;
+  semester.querySelector(".library-table-scroll").setAttribute("aria-labelledby", title.id);
+  semester.querySelector("table").setAttribute("aria-labelledby", title.id);
+  const rows = semester.querySelector("tbody");
+
+  for (const course of courses ?? []) {
+    if (!course?.name?.trim()) continue;
+    const row = rows.insertRow();
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = course.name;
+    row.append(name);
+    row.insertCell().textContent = course.professor || "—";
+    renderExam(row.insertCell(), course.midtermAttachments, course.midterm, available, assigned);
+    renderExam(row.insertCell(), course.finalAttachments, course.finalExam, available, assigned);
+    row.insertCell().textContent = course.memo || "—";
+  }
+
+  if (!rows.rows.length) {
+    const empty = rows.insertRow().insertCell();
+    empty.colSpan = 5;
+    empty.className = "library-semester-empty";
+    empty.textContent = "등록된 과목이 없어요.";
+  }
+  return semester;
 }
 
 async function loadLibrary() {
@@ -37,16 +100,16 @@ async function loadLibrary() {
   if (!Array.isArray(result?.files)) {
     throw new Error("자료집 목록을 확인할 수 없어요.");
   }
-  libraryFiles.replaceChildren(...result.files.map((filename) => {
-    const row = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = "/api/archive/download?" + new URLSearchParams({ filename });
-    link.textContent = filename;
-    row.append(link);
-    return row;
-  }));
-  libraryEmpty.hidden = result.files.length > 0;
-  libraryFiles.hidden = result.files.length === 0;
+  const available = new Set(result.files);
+  const assigned = new Set();
+  const managed = result.courses ?? [];
+  librarySemesters.replaceChildren(
+    renderSemester(1, [...managed.filter((course) => course.semester === 1), ...(result.firstSemester ?? [])], available, assigned),
+    renderSemester(2, [...managed.filter((course) => course.semester === 2), ...(result.secondSemester ?? [])], available, assigned),
+  );
+  const remaining = result.files.filter((filename) => !assigned.has(filename));
+  libraryFiles.replaceChildren(...fileLinks(remaining.map((filename) => ({ filename }))));
+  libraryExtra.hidden = remaining.length === 0;
   status.textContent = "";
   verification.hidden = true;
   library.hidden = false;
@@ -65,7 +128,6 @@ emailForm.addEventListener("submit", (event) => {
     verify.textContent = openLabel;
     email.readOnly = true;
     codeForm.hidden = false;
-    changeEmail.hidden = false;
     code.value = "";
     send.textContent = "인증번호 다시 받기";
     status.textContent = "동아리에 등록된 이메일이면 인증번호가 도착해요. 5분 안에 입력해 주세요.";
@@ -77,6 +139,7 @@ function resetEmailForm() {
   requestedEmail = undefined;
   verified = false;
   library.hidden = true;
+  librarySemesters.replaceChildren();
   libraryFiles.replaceChildren();
   verification.hidden = false;
   emailForm.reset();
@@ -84,24 +147,12 @@ function resetEmailForm() {
   email.readOnly = false;
   emailForm.hidden = false;
   codeForm.hidden = true;
-  changeEmail.hidden = true;
   send.textContent = "인증번호 받기";
   status.textContent = "";
   email.focus();
 }
 
 logout.addEventListener("click", () => {
-  submit(async () => {
-    await api("/api/auth/logout", { method: "POST" });
-    resetEmailForm();
-  });
-});
-
-changeEmail.addEventListener("click", () => {
-  if (!verified) {
-    resetEmailForm();
-    return;
-  }
   submit(async () => {
     await api("/api/auth/logout", { method: "POST" });
     resetEmailForm();

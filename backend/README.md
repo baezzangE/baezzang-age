@@ -32,7 +32,26 @@ INSERT INTO club_account (email, code_attempts)
 VALUES ('member@example.com', 0);
 ```
 
-자료집에 게시할 파일은 웹 공개 폴더 밖의 전용 폴더에 넣고, Spring Boot 실행 계정에 읽기 권한을 부여합니다. 파일은 지정한 폴더의 바로 아래에 둡니다. 하위 폴더, 점으로 시작하는 파일, 심볼릭 링크는 목록에 표시되지 않습니다. 파일을 추가하거나 제거하면 방문자가 자료집을 다시 열 때 반영됩니다. 환경 변수를 설정하려면 백엔드를 재시작합니다.
+관리자는 `/admin`에 로그인한 뒤 **자료집 관리**에서 과목을 추가·수정·삭제합니다. 학기와 표 순서를 고르고 중간고사와 기말고사 파일을 각각 첨부합니다. 과목과 첨부 파일은 MySQL에 저장되며 새 자료집은 빈 표로 시작합니다. 인증한 회원은 PDF, PNG, JPEG, GIF를 브라우저에서 열 수 있고, 다른 형식은 파일로 내려받습니다.
+
+기존에 `ARCHIVE_DIRECTORY`를 사용했다면 파일과 과목을 읽는 기능도 유지됩니다. 폴더는 웹 공개 경로 밖에 두고 Spring Boot 실행 계정에 읽기 권한을 부여합니다. 하위 폴더, 점으로 시작하는 파일, 심볼릭 링크는 목록에 표시되지 않습니다.
+
+같은 폴더의 `.catalog.json`에 과목과 시험별 파일을 등록하면 1학기·2학기 표에 표시됩니다. `midterm`과 `finalExam`에는 폴더에 있는 파일 이름을 그대로 입력합니다. 표에 배치되지 않은 파일은 미분류 자료에 표시됩니다.
+
+```json
+{
+  "firstSemester": [
+    {
+      "name": "과목명",
+      "professor": "교수명",
+      "midterm": ["중간고사.pdf"],
+      "finalExam": ["기말고사.pdf"],
+      "memo": "참고 사항"
+    }
+  ],
+  "secondSemester": []
+}
+```
 
 ## 프론트엔드 연동
 
@@ -45,8 +64,9 @@ VALUES ('member@example.com', 0);
 | `POST /api/activities` | 관리자 로그인 세션 필요. `title`, `activityDate`(YYYY-MM-DD) 필수, `content`, `imageUrls` 선택. 사진은 이미 호스팅된 HTTP(S) URL을 배열에 담아 표시 순서대로 전달 |
 | `POST /api/auth/email/request` | `email`로 인증번호 요청. 등록된 주소에만 발송하며 재발송 간격은 60초 |
 | `POST /api/auth/email/verify` | `email`, `code`로 회원 로그인. 인증번호는 5분간 유효하며 최대 5회 입력 가능 |
-| `GET /api/archive` | 회원 세션으로 자료 파일명 목록을 `files` 필드에서 조회 |
-| `GET /api/archive/download?filename=...` | 회원 세션으로 목록의 자료 파일 내려받기 |
+| `GET /api/archive` | 회원 세션으로 관리자 등록 과목(`courses`)과 기존에 폴더에 등록한 자료 목록 조회 |
+| `GET /api/archive/files/{id}` | 회원 세션으로 관리자 등록 첨부 파일 열기 |
+| `GET /api/archive/download?filename=...` | 회원 세션으로 기존 자료 파일 내려받기 |
 | `POST /api/auth/logout` | 세션 종료 |
 | `GET /actuator/health` | 애플리케이션 및 DB 상태 확인 |
 

@@ -66,6 +66,8 @@ class ClubsiteApplicationTests {
 
     @BeforeEach
     void registerAccounts() {
+        db.update("delete from archive_attachment");
+        db.update("delete from archive_course");
         db.update("delete from activity_image");
         db.update("delete from activity_photo");
         db.update("delete from activity");
@@ -128,14 +130,40 @@ class ClubsiteApplicationTests {
         mvc.perform(get("/api/archive").session(session)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.files.length()").value(1))
-                .andExpect(jsonPath("$.files[0]").value(filename));
+                .andExpect(jsonPath("$.files[0]").value(filename))
+                .andExpect(jsonPath("$.firstSemester").isEmpty())
+                .andExpect(jsonPath("$.secondSemester").isEmpty());
+
+        Files.writeString(archiveDirectory.resolve(".catalog.json"), """
+                {
+                  "firstSemester": [{
+                    "name": "1학기 테스트 과목",
+                    "professor": "테스트 교수",
+                    "midterm": ["자료 100%.txt"],
+                    "memo": "참고 사항"
+                  }],
+                  "secondSemester": [{
+                    "name": "2학기 테스트 과목",
+                    "finalExam": ["자료 100%.txt"]
+                  }]
+                }
+                """);
+        mvc.perform(get("/api/archive")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/archive").session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.files.length()").value(1))
+                .andExpect(jsonPath("$.firstSemester[0].name").value("1학기 테스트 과목"))
+                .andExpect(jsonPath("$.firstSemester[0].professor").value("테스트 교수"))
+                .andExpect(jsonPath("$.firstSemester[0].midterm[0]").value(filename))
+                .andExpect(jsonPath("$.firstSemester[0].memo").value("참고 사항"))
+                .andExpect(jsonPath("$.secondSemester[0].name").value("2학기 테스트 과목"))
+                .andExpect(jsonPath("$.secondSemester[0].finalExam[0]").value(filename));
         mvc.perform(get("/api/archive/download").param("filename", filename).session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM))
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().string("member-only archive data"));
-        for (String invisible : List.of("missing.txt", ".hidden.txt", "folder", "../" + filename)) {
+        for (String invisible : List.of("missing.txt", ".hidden.txt", ".catalog.json", "folder", "../" + filename)) {
             mvc.perform(get("/api/archive/download").param("filename", invisible).session(session))
                     .andExpect(status().isNotFound());
         }
@@ -173,6 +201,71 @@ class ClubsiteApplicationTests {
                 select i.image_url from activity_image i join activity a on a.id = i.activity_id
                 where a.title = 'Legacy activity' and i.sort_order = 1
                 """, String.class));
+    }
+
+    @Test
+    void adminManagesCourseOrderAndMemberExamFiles() throws Exception {
+        String coursesPath = "/api/admin/archive/courses";
+        byte[] pdf = "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        var midterm = new MockMultipartFile("midtermFiles", "중간고사.pdf", "application/pdf", pdf);
+        var finalExam = new MockMultipartFile("finalFiles", "기말고사.html", "text/html", "exam".getBytes());
+        var member = new MockHttpSession();
+        String memberToken = csrf(member);
+        String code = requestVerification(member, "member@example.com", memberToken);
+        mvc.perform(post("/api/auth/email/verify").session(member).header("X-CSRF-TOKEN", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(code))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(coursesPath).session(member)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/archive").session(member)).andExpect(jsonPath("$.courses").isEmpty());
+
+        var admin = new MockHttpSession();
+        loginAdmin(admin, csrf(admin));
+        String token = csrf(admin);
+        mvc.perform(multipart(coursesPath).file(midterm).file(finalExam).param("semester", "1").param("position", "1")
+                        .param("name", "자료구조").param("professor", "교수 이름").param("memo", "실습 포함")
+                        .session(admin).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated());
+        mvc.perform(multipart(coursesPath).param("semester", "1").param("position", "1").param("name", "프로그래밍")
+                        .session(admin).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated());
+
+        var result = mvc.perform(get(coursesPath).session(admin))
+                .andExpect(jsonPath("$[0].name").value("프로그래밍"))
+                .andExpect(jsonPath("$[1].name").value("자료구조"))
+                .andExpect(jsonPath("$[1].position").value(2))
+                .andReturn();
+        var course = json.readTree(result.getResponse().getContentAsString()).get(1);
+        long courseId = course.get("id").asLong();
+        long midtermId = course.get("midtermAttachments").get(0).get("id").asLong();
+        long finalId = course.get("finalAttachments").get(0).get("id").asLong();
+        String revision = "\"" + course.get("revision").asLong() + "\"";
+        String midtermPath = "/api/archive/files/" + midtermId;
+        String finalPath = "/api/archive/files/" + finalId;
+        mvc.perform(get(midtermPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get(midtermPath).session(member)).andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")))
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF)).andExpect(content().bytes(pdf));
+        mvc.perform(get(finalPath).session(member)).andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
+                .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM));
+
+        mvc.perform(multipart(HttpMethod.PUT, coursesPath + "/{id}", courseId)
+                        .param("semester", "2").param("position", "1").param("name", "자료구조 수정")
+                        .param("removeAttachmentIds", String.valueOf(finalId))
+                        .session(admin).header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(finalPath).session(member)).andExpect(status().isNotFound());
+        var edited = mvc.perform(get("/api/archive").session(member))
+                .andExpect(jsonPath("$.courses[1].semester").value(2))
+                .andExpect(jsonPath("$.courses[1].name").value("자료구조 수정"))
+                .andExpect(jsonPath("$.courses[1].midtermAttachments[0].id").value(midtermId))
+                .andExpect(jsonPath("$.courses[1].finalAttachments").isEmpty()).andReturn();
+        long updated = json.readTree(edited.getResponse().getContentAsString()).get("courses").get(1).get("revision").asLong();
+        mvc.perform(delete(coursesPath + "/{id}", courseId).session(admin)
+                        .header("X-CSRF-TOKEN", token).header("If-Match", "\"" + updated + "\""))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(midtermPath).session(member)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/archive").session(member)).andExpect(jsonPath("$.courses.length()").value(1));
     }
 
     @Test

@@ -10,7 +10,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
@@ -20,31 +19,61 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/archive")
 class ArchiveController {
-    private final Path directory;
+    private static final Catalog EMPTY_CATALOG = new Catalog(List.of(), List.of());
 
-    ArchiveController(@Value("${club.archive.directory:}") String directory) {
+    private final Path directory;
+    private final ObjectMapper json;
+    private final ArchiveService archive;
+
+    ArchiveController(@Value("${club.archive.directory:}") String directory, ObjectMapper json, ArchiveService archive) {
         this.directory = directory.isBlank() ? null : Path.of(directory).toAbsolutePath().normalize();
+        this.json = json;
+        this.archive = archive;
+    }
+
+    @GetMapping("/files/{id}")
+    ResponseEntity<byte[]> file(@PathVariable long id) {
+        ArchiveAttachment file = archive.file(id);
+        var disposition = MediaType.APPLICATION_OCTET_STREAM_VALUE.equals(file.contentType)
+                ? ContentDisposition.attachment() : ContentDisposition.inline();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(file.contentType))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.filename(file.filename, StandardCharsets.UTF_8).build().toString())
+                .body(file.data);
     }
 
     @GetMapping
-    ResponseEntity<Map<String, List<String>>> list() {
+    ResponseEntity<ArchiveContents> list() {
         if (directory == null) {
-            return listResponse(List.of());
+            return listResponse(List.of(), EMPTY_CATALOG);
         }
         try (var entries = Files.list(directory)) {
-            return listResponse(entries.filter(ArchiveController::isArchiveFile)
-                    .map(file -> file.getFileName().toString()).sorted().toList());
-        } catch (IOException | UncheckedIOException error) {
+            var files = entries.filter(ArchiveController::isArchiveFile)
+                    .map(file -> file.getFileName().toString()).sorted().toList();
+            return listResponse(files, readCatalog());
+        } catch (IOException | UncheckedIOException | JacksonException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "자료집을 불러오지 못했어요.", error);
+        }
+    }
+
+    private Catalog readCatalog() throws IOException {
+        try (var input = Files.newInputStream(directory.resolve(".catalog.json"), LinkOption.NOFOLLOW_LINKS)) {
+            Catalog catalog = json.readValue(input, Catalog.class);
+            return catalog == null ? EMPTY_CATALOG : catalog;
+        } catch (NoSuchFileException error) {
+            return EMPTY_CATALOG;
         }
     }
 
@@ -78,8 +107,9 @@ class ArchiveController {
         }
     }
 
-    private static ResponseEntity<Map<String, List<String>>> listResponse(List<String> files) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("files", files));
+    private ResponseEntity<ArchiveContents> listResponse(List<String> files, Catalog catalog) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new ArchiveContents(files, catalog.firstSemester(), catalog.secondSemester(), archive.list()));
     }
 
     private static boolean isArchiveFile(Path file) {
@@ -91,4 +121,9 @@ class ArchiveController {
         return !filename.startsWith(".") && !filename.contains("/") && !filename.contains("\\")
                 && filename.chars().noneMatch(Character::isISOControl);
     }
+
+    record ArchiveContents(List<String> files, List<Course> firstSemester, List<Course> secondSemester,
+                           List<ArchiveService.CourseView> courses) {}
+    record Catalog(List<Course> firstSemester, List<Course> secondSemester) {}
+    record Course(String name, String professor, List<String> midterm, List<String> finalExam, String memo) {}
 }

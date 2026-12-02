@@ -312,6 +312,116 @@ button.primary:hover:not(:disabled) {
 .activity-date-field small {
   color: #586d86;
 }
+
+.archive-term + .archive-term {
+  margin-top: 28px;
+}
+
+.archive-term h2,
+#archive-editor-title {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+}
+
+.archive-term ol {
+  margin: 0;
+  padding-inline-start: 28px;
+}
+
+.archive-term li {
+  padding: 10px 0;
+  border-bottom: 1px solid #e1eaf5;
+  overflow-wrap: anywhere;
+}
+
+.archive-term li > .post-actions {
+  margin-top: 6px;
+}
+
+.archive-term .archive-empty {
+  list-style: none;
+}
+
+#archive-editor {
+  box-sizing: border-box;
+  width: min(640px, 100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid #d4e3f5;
+  border-radius: 16px;
+  color: inherit;
+}
+
+#archive-editor::backdrop {
+  background: rgb(16 42 73 / 48%);
+}
+
+.archive-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.archive-fields label {
+  display: grid;
+  gap: 5px;
+}
+
+.archive-wide {
+  grid-column: 1 / -1;
+}
+
+.archive-upload ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archive-upload li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.archive-upload a {
+  overflow-wrap: anywhere;
+}
+
+.archive-upload button {
+  flex-shrink: 0;
+  padding: 4px 8px;
+}
+
+.archive-removed a {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.archive-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-block: 8px;
+  background: #fff;
+}
+
+#archive-form-status {
+  margin-top: 8px;
+}
+
+#archive-form-status:empty {
+  margin-top: 0;
+}
+
+@media (max-width: 520px) {
+  .archive-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 .editor-fields textarea {
   resize: vertical;
   font-size: 0.875rem;
