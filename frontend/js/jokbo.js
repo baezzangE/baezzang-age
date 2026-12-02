@@ -83,7 +83,7 @@ codeForm.addEventListener("submit", (event) => {
       code.hidden = true;
       code.required = false;
       codeLabel.hidden = true;
-      verify.textContent = "노션 자료실 열기";
+      verify.textContent = "자료실 열기";
     }
     const result = await api("/api/archive").catch((error) => {
       if (error.status === 401) resetEmailForm();
@@ -93,7 +93,7 @@ codeForm.addEventListener("submit", (event) => {
     if (!url || url.protocol !== "https:" || url.username || url.password) {
       throw new Error("자료실 주소를 확인할 수 없어요. 관리자에게 문의해 주세요.");
     }
-    status.textContent = "인증되었어요. 노션 자료실을 여는 중이에요.";
+    status.textContent = "인증되었어요. 자료실을 여는 중이에요.";
     location.assign(url.href);
   });
 });

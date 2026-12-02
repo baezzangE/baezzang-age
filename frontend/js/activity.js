@@ -154,9 +154,9 @@ async function initActivityPage() {
     }));
   }
 
-  function showArchive() {
+  function showArchive(message) {
     renderCards(archivedActivities);
-    showMessage("");
+    showMessage(archivedActivities.length ? "" : message);
   }
 
   async function showSelectedYear() {
@@ -168,7 +168,7 @@ async function initActivityPage() {
       const activities = await fetchActivities(`/api/activities?year=${encodeURIComponent(year)}`);
       if (request !== latestRequest) return;
       if (year === archiveYear && !activities.length) {
-        showArchive();
+        showArchive("이 연도에는 등록된 활동이 없어요.");
         return;
       }
       const showWelcome = year === archiveYear && freshmanWelcomeActivity &&
@@ -177,8 +177,9 @@ async function initActivityPage() {
       showMessage(activities.length ? "" : "이 연도에는 등록된 활동이 없어요.");
     } catch {
       if (request !== latestRequest) return;
-      if (year === archiveYear) showArchive();
-      else showMessage("활동 기록을 불러오지 못했어요.");
+      const message = "활동 기록을 불러오지 못했어요.";
+      if (year === archiveYear) showArchive(message);
+      else showMessage(message);
     }
   }
 
@@ -196,7 +197,7 @@ async function initActivityPage() {
   } catch {
     yearSelect.replaceChildren(new Option(`${archiveYear}년`, archiveYear));
     yearFilter.hidden = false;
-    showArchive();
+    showArchive("활동 기록을 불러오지 못했어요.");
   }
 }
 

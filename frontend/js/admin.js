@@ -338,6 +338,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 async function init() {
+  document.querySelector("#startup-status").textContent = "관리자 세션을 확인하는 중이에요.";
   try {
     const session = await api("/api/admin/session");
     if (session?.loggedIn) {

@@ -60,7 +60,7 @@ VALUES ('member@example.com', 0);
 ## 새 프론트와 관리자 페이지 실행
 
 1. 기존 MySQL의 `DB_USERNAME`, `DB_PASSWORD`와 최초 관리자용 `ADMIN_EMAIL`, `ADMIN_PASSWORD`를 서버 환경 변수에 설정해 Spring Boot를 실행합니다. 최초 실행에서 관리자 비밀번호는 BCrypt 해시로 MySQL에 저장됩니다. MySQL에 관리자 계정이 하나라도 있으면 초기화 설정으로 계정을 더 만들거나 비밀번호를 변경하지 않습니다. 초기화가 끝나면 관리자 초기화 환경 변수를 제거해도 로그인할 수 있습니다.
-2. 같은 컴퓨터라면 `cd frontend` 후 `node server.mjs`를 실행합니다. 별도 컴퓨터라면 `CLUBSITE_API_ORIGIN`에 접근 가능한 Spring Boot 주소를 설정합니다.
+2. 같은 컴퓨터라면 `cd frontend` 후 `node server.mjs`를 실행합니다. 별도 컴퓨터라면 `CLUBSITE_API_ORIGIN`에 접근 가능한 Spring Boot 주소를 설정합니다. Windows PowerShell에서는 `$env:CLUBSITE_API_ORIGIN = 'http://127.0.0.1:8080'`처럼 설정한 뒤 `node server.mjs`를 실행합니다.
 3. `http://127.0.0.1:3000/admin`에서 이메일과 비밀번호로 로그인합니다. 자료실 이메일 인증은 Spring Boot의 SMTP 설정을 사용합니다.
 
 | 요청 | 동작 |
