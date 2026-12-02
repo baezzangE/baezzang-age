@@ -20,7 +20,7 @@ CREATE DATABASE clubsite CHARACTER SET utf8mb4;
 | `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP 로그인과 발신 주소. 발신 주소 기본값은 SMTP 사용자명 |
 | `SMTP_AUTH`, `SMTP_STARTTLS` | SMTP 인증과 STARTTLS 사용 여부. 둘 다 기본값은 true |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 최초 관리자 생성용 이메일과 비밀번호. 비밀번호는 12자 이상이며 UTF-8 기준 최대 72바이트 |
-| `NOTION_ARCHIVE_URL` | 인증된 회원에게 제공할 Notion 페이지 주소 |
+| `ARCHIVE_DIRECTORY` | 인증된 회원에게 제공할 자료 파일을 보관하는 서버 폴더의 절대 경로 |
 | `SESSION_COOKIE_SECURE` | HTTPS 배포에서는 true |
 
 Hibernate가 시작 시 테이블을 준비합니다.
@@ -32,7 +32,7 @@ INSERT INTO club_account (email, code_attempts)
 VALUES ('member@example.com', 0);
 ```
 
-자료실 API는 인증된 사용자에게 링크를 제공합니다. Notion 페이지 자체의 열람 범위는 Notion 공유 설정에서 관리합니다.
+자료집에 게시할 파일은 웹 공개 폴더 밖의 전용 폴더에 넣고, Spring Boot 실행 계정에 읽기 권한을 부여합니다. 파일은 지정한 폴더의 바로 아래에 둡니다. 하위 폴더, 점으로 시작하는 파일, 심볼릭 링크는 목록에 표시되지 않습니다. 파일을 추가하거나 제거하면 방문자가 자료집을 다시 열 때 반영됩니다. 환경 변수를 설정하려면 백엔드를 재시작합니다.
 
 ## 프론트엔드 연동
 
@@ -45,7 +45,8 @@ VALUES ('member@example.com', 0);
 | `POST /api/activities` | 관리자 로그인 세션 필요. `title`, `activityDate`(YYYY-MM-DD) 필수, `content`, `imageUrls` 선택. 사진은 이미 호스팅된 HTTP(S) URL을 배열에 담아 표시 순서대로 전달 |
 | `POST /api/auth/email/request` | `email`로 인증번호 요청. 등록된 주소에만 발송하며 재발송 간격은 60초 |
 | `POST /api/auth/email/verify` | `email`, `code`로 회원 로그인. 인증번호는 5분간 유효하며 최대 5회 입력 가능 |
-| `GET /api/archive` | 회원 세션으로 Notion 링크를 `url` 필드에서 조회 |
+| `GET /api/archive` | 회원 세션으로 자료 파일명 목록을 `files` 필드에서 조회 |
+| `GET /api/archive/download?filename=...` | 회원 세션으로 목록의 자료 파일 내려받기 |
 | `POST /api/auth/logout` | 세션 종료 |
 | `GET /actuator/health` | 애플리케이션 및 DB 상태 확인 |
 

@@ -44,7 +44,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/activities/{id}", "/api/admin/activities/{id}").hasRole("PUBLISHER")
                         .requestMatchers(HttpMethod.DELETE, "/api/activities/{id}", "/api/admin/activities/{id}").hasRole("PUBLISHER")
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/archive").hasRole("MEMBER")
+                        .requestMatchers(HttpMethod.GET, "/api/archive", "/api/archive/download").hasRole("MEMBER")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, cause) -> {

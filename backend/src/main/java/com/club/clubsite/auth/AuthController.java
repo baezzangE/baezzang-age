@@ -7,7 +7,6 @@ import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,14 +24,11 @@ import org.springframework.web.server.ResponseStatusException;
 class AuthController {
     private final AuthService auth;
     private final SecurityContextRepository contexts;
-    private final String notionUrl;
     private final AdminLoginService admin;
 
-    AuthController(AuthService auth, SecurityContextRepository contexts, AdminLoginService admin,
-                   @Value("${club.archive.url:}") String notionUrl) {
+    AuthController(AuthService auth, SecurityContextRepository contexts, AdminLoginService admin) {
         this.auth = auth;
         this.contexts = contexts;
-        this.notionUrl = notionUrl;
         this.admin = admin;
     }
 
@@ -92,14 +88,6 @@ class AuthController {
     ResponseEntity<Map<String, String>> handleError(ResponseStatusException error) {
         String message = error.getReason() == null ? "인증 정보를 확인해 주세요." : error.getReason();
         return ResponseEntity.status(error.getStatusCode()).body(Map.of("message", message));
-    }
-
-    @GetMapping("/archive")
-    Map<String, String> archive() {
-        if (notionUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Archive URL is not configured");
-        }
-        return Map.of("url", notionUrl);
     }
 
     private void login(String email, boolean publisher, HttpServletRequest request, HttpServletResponse response) {

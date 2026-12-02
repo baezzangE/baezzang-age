@@ -1,5 +1,11 @@
 import { api, postJson } from "./clubsite-api.js";
 
+const verification = document.querySelector("#jokbo-verification");
+const library = document.querySelector("#jokbo-library");
+const libraryTitle = document.querySelector("#library-title");
+const libraryEmpty = document.querySelector("#library-empty");
+const libraryFiles = document.querySelector("#library-files");
+const logout = document.querySelector("#library-logout");
 const emailForm = document.querySelector("#email-form");
 const codeForm = document.querySelector("#code-form");
 const email = document.querySelector("#email");
@@ -15,18 +21,36 @@ const openLabel = verify.textContent;
 
 async function submit(action) {
   if (send.disabled) return;
-  send.disabled = verify.disabled = changeEmail.disabled = true;
+  send.disabled = verify.disabled = changeEmail.disabled = logout.disabled = true;
   status.textContent = "처리 중이에요…";
   try {
     await action();
   } catch (error) {
     status.textContent = error.message;
   } finally {
-    send.disabled = verify.disabled = changeEmail.disabled = false;
+    send.disabled = verify.disabled = changeEmail.disabled = logout.disabled = false;
   }
 }
 
-send.disabled = false;
+async function loadLibrary() {
+  const result = await api("/api/archive");
+  if (!Array.isArray(result?.files)) {
+    throw new Error("자료집 목록을 확인할 수 없어요.");
+  }
+  libraryFiles.replaceChildren(...result.files.map((filename) => {
+    const row = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = "/api/archive/download?" + new URLSearchParams({ filename });
+    link.textContent = filename;
+    row.append(link);
+    return row;
+  }));
+  libraryEmpty.hidden = result.files.length > 0;
+  libraryFiles.hidden = result.files.length === 0;
+  status.textContent = "";
+  verification.hidden = true;
+  library.hidden = false;
+}
 
 emailForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -52,6 +76,11 @@ emailForm.addEventListener("submit", (event) => {
 function resetEmailForm() {
   requestedEmail = undefined;
   verified = false;
+  library.hidden = true;
+  libraryFiles.replaceChildren();
+  verification.hidden = false;
+  emailForm.reset();
+  codeForm.reset();
   email.readOnly = false;
   emailForm.hidden = false;
   codeForm.hidden = true;
@@ -60,6 +89,13 @@ function resetEmailForm() {
   status.textContent = "";
   email.focus();
 }
+
+logout.addEventListener("click", () => {
+  submit(async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    resetEmailForm();
+  });
+});
 
 changeEmail.addEventListener("click", () => {
   if (!verified) {
@@ -83,17 +119,18 @@ codeForm.addEventListener("submit", (event) => {
       code.hidden = true;
       code.required = false;
       codeLabel.hidden = true;
-      verify.textContent = "자료실 열기";
+      verify.textContent = "자료집 다시 불러오기";
     }
-    const result = await api("/api/archive").catch((error) => {
+    await loadLibrary().catch((error) => {
       if (error.status === 401) resetEmailForm();
       throw error;
     });
-    const url = typeof result?.url === "string" && URL.canParse(result.url) && new URL(result.url);
-    if (!url || url.protocol !== "https:" || url.username || url.password) {
-      throw new Error("자료실 주소를 확인할 수 없어요. 관리자에게 문의해 주세요.");
-    }
-    status.textContent = "인증되었어요. 자료실을 여는 중이에요.";
-    location.assign(url.href);
+    libraryTitle.focus();
   });
+});
+
+loadLibrary().catch((error) => {
+  if (error.status !== 401) status.textContent = error.message;
+}).finally(() => {
+  send.disabled = false;
 });

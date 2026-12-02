@@ -24,32 +24,41 @@
 
     <main class="jokbo-card">
       <h1>자료집</h1>
-      <p>동아리에 등록한 이메일을 인증하면 자료실을 열 수 있어요.</p>
-      <form id="email-form">
-        <label for="email">이메일</label>
-        <input
-          id="email"
-          type="email"
-          maxlength="254"
-          autocomplete="email"
-          required
-        />
-        <button type="submit" disabled>인증번호 받기</button>
-      </form>
-      <form id="code-form" hidden>
-        <label for="code">인증번호</label>
-        <input
-          id="code"
-          type="text"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxlength="6"
-          required
-        />
-        <button type="submit">인증하고 자료실 열기</button>
-      </form>
-      <button id="change-email" type="button" hidden>이메일 변경</button>
+      <div id="jokbo-verification">
+        <p>동아리에 등록한 이메일을 인증하면 자료집을 열 수 있어요.</p>
+        <form id="email-form">
+          <label for="email">이메일</label>
+          <input
+            id="email"
+            type="email"
+            maxlength="254"
+            autocomplete="email"
+            required
+          />
+          <button type="submit" disabled>인증번호 받기</button>
+        </form>
+        <form id="code-form" hidden>
+          <label for="code">인증번호</label>
+          <input
+            id="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+          />
+          <button type="submit">인증하고 자료집 열기</button>
+        </form>
+      </div>
+      <section id="jokbo-library" aria-labelledby="library-title" hidden>
+        <div class="jokbo-library-header">
+          <h2 id="library-title" tabindex="-1">자료 목록</h2>
+          <button id="library-logout" type="button">로그아웃</button>
+        </div>
+        <p id="library-empty" hidden>아직 등록된 자료가 없어요.</p>
+        <ul id="library-files" role="list" hidden></ul>
+      </section>
       <p id="jokbo-status" role="status"></p>
       <noscript>이메일 인증을 사용하려면 자바스크립트를 켜주세요.</noscript>
     </main>

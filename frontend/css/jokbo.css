@@ -17,6 +17,10 @@ body {
   margin: 0;
 }
 
+.jokbo-card:has(#jokbo-library:not([hidden])) {
+  width: min(100% - 32px, 760px);
+}
+
 .jokbo-card p {
   color: #526178;
   line-height: 1.55;
@@ -62,8 +66,49 @@ body {
   margin: 0;
 }
 
-#change-email {
-  margin-top: 8px;
+#change-email,
+#library-logout {
   background: #edf4fc;
   color: #0b5394;
+}
+
+#change-email {
+  margin-top: 8px;
+}
+
+.jokbo-library-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.jokbo-library-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+#library-logout {
+  width: auto;
+}
+
+#library-files {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#library-files li + li {
+  margin-top: 8px;
+}
+
+#library-files a {
+  display: block;
+  padding: 12px;
+  border: 1px solid #dfe5ef;
+  border-radius: 8px;
+  color: #0b5394;
+  overflow-wrap: anywhere;
 }

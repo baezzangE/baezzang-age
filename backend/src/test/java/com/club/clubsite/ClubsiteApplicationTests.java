@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +25,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
@@ -40,8 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "club.admin.email=publisher@example.com",
         "club.admin.password=integration-test-2026",
-        "club.mail.from=sender@example.com",
-        "club.archive.url=https://example.com/archive"
+        "club.mail.from=sender@example.com"
 })
 @AutoConfigureMockMvc
 class ClubsiteApplicationTests {
@@ -49,6 +51,13 @@ class ClubsiteApplicationTests {
             {"title":"Club meeting","activityDate":"2026-11-28",
              "imageUrls":["https://example.com/group.jpg","https://example.com/dinner.jpg"]}
             """;
+
+    @TempDir static Path archiveDirectory;
+
+    @DynamicPropertySource
+    static void configureArchive(DynamicPropertyRegistry registry) {
+        registry.add("club.archive.directory", () -> archiveDirectory.toString());
+    }
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -101,9 +110,15 @@ class ClubsiteApplicationTests {
     }
 
     @Test
-    void emailCodeOpensArchiveOnceAndGrantsMemberAccessOnly() throws Exception {
+    void emailCodeOpensArchiveDownloadsAndGrantsMemberAccessOnly() throws Exception {
+        String filename = "자료 100%.txt";
+        Files.writeString(archiveDirectory.resolve(filename), "member-only archive data");
+        Files.writeString(archiveDirectory.resolve(".hidden.txt"), "private config");
+        Files.createDirectory(archiveDirectory.resolve("folder"));
         MockHttpSession session = new MockHttpSession();
         mvc.perform(get("/api/archive")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/archive/download").param("filename", filename))
+                .andExpect(status().isUnauthorized());
 
         String token = csrf(session);
         String verification = requestVerification(session, "member@example.com", token);
@@ -111,7 +126,19 @@ class ClubsiteApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(verification))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/archive").session(session)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value("https://example.com/archive"));
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.files.length()").value(1))
+                .andExpect(jsonPath("$.files[0]").value(filename));
+        mvc.perform(get("/api/archive/download").param("filename", filename).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().string("member-only archive data"));
+        for (String invisible : List.of("missing.txt", ".hidden.txt", "folder", "../" + filename)) {
+            mvc.perform(get("/api/archive/download").param("filename", invisible).session(session))
+                    .andExpect(status().isNotFound());
+        }
 
         String nextToken = csrf(session);
         mvc.perform(post("/api/activities").session(session).header("X-CSRF-TOKEN", nextToken)
@@ -125,6 +152,8 @@ class ClubsiteApplicationTests {
 
         mvc.perform(post("/api/auth/logout").session(session).header("X-CSRF-TOKEN", nextToken))
                 .andExpect(status().isNoContent());
+        mvc.perform(get("/api/archive/download").param("filename", filename))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
