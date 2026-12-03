@@ -1,12 +1,13 @@
 import { api, postJson } from "./clubsite-api.js";
+import { matchesArchivePeriod, setArchiveGrades, setArchiveYears } from "./archive-period.js";
 
 const verification = document.querySelector("#jokbo-verification");
 const library = document.querySelector("#jokbo-library");
 const libraryTitle = document.querySelector("#library-title");
 const librarySemesters = document.querySelector("#library-semesters");
 const semesterTemplate = document.querySelector("#library-semester-template");
-const libraryExtra = document.querySelector("#library-extra");
-const libraryFiles = document.querySelector("#library-files");
+const year = document.querySelector("#library-year");
+const grade = document.querySelector("#library-grade");
 const logout = document.querySelector("#library-logout");
 const emailForm = document.querySelector("#email-form");
 const codeForm = document.querySelector("#code-form");
@@ -18,6 +19,7 @@ const verify = codeForm.querySelector("button");
 const status = document.querySelector("#jokbo-status");
 let requestedEmail;
 let verified = false;
+let archive;
 const openLabel = verify.textContent;
 
 async function submit(action) {
@@ -56,9 +58,8 @@ function fileLinks(files) {
   });
 }
 
-function examFiles(attachments, filenames, available, assigned) {
+function examFiles(attachments, filenames, available) {
   const files = [...new Set(filenames ?? [])].filter((filename) => available.has(filename));
-  files.forEach((filename) => assigned.add(filename));
   return [...(attachments ?? []), ...files.map((filename) => ({ filename }))];
 }
 
@@ -71,7 +72,7 @@ function renderExam(cell, files) {
   cell.append(links);
 }
 
-function renderSemester(number, courses, available, assigned) {
+function renderSemester(number, courses, available) {
   const semester = semesterTemplate.content.cloneNode(true);
   const title = semester.querySelector(".library-semester-title");
   title.id = `library-semester-${number}`;
@@ -88,8 +89,8 @@ function renderSemester(number, courses, available, assigned) {
     name.textContent = course.name;
     row.append(name);
     row.insertCell().textContent = course.professor ?? "";
-    renderExam(row.insertCell(), examFiles(course.midtermAttachments, course.midterm, available, assigned));
-    renderExam(row.insertCell(), examFiles(course.finalAttachments, course.finalExam, available, assigned));
+    renderExam(row.insertCell(), examFiles(course.midtermAttachments, course.midterm, available));
+    renderExam(row.insertCell(), examFiles(course.finalAttachments, course.finalExam, available));
     row.insertCell().textContent = course.memo ?? "";
   }
 
@@ -102,21 +103,27 @@ function renderSemester(number, courses, available, assigned) {
   return semester;
 }
 
+function renderLibrary() {
+  const available = new Set(archive.files);
+  const managed = archive.courses.filter((course) => matchesArchivePeriod(course, year.value, grade.value));
+  const showLegacy = Number(year.value) === archive.legacyAcademicYear && Number(grade.value) === archive.legacyGrade;
+  const firstSemester = showLegacy ? archive.firstSemester ?? [] : [];
+  const secondSemester = showLegacy ? archive.secondSemester ?? [] : [];
+  librarySemesters.replaceChildren(
+    renderSemester(1, [...managed.filter((course) => course.semester === 1), ...firstSemester], available),
+    renderSemester(2, [...managed.filter((course) => course.semester === 2), ...secondSemester], available),
+  );
+}
+
 async function loadLibrary() {
   const result = await api("/api/archive");
   if (!Array.isArray(result?.files)) {
     throw new Error("자료집 목록을 확인할 수 없어요.");
   }
-  const available = new Set(result.files);
-  const assigned = new Set();
-  const managed = result.courses ?? [];
-  librarySemesters.replaceChildren(
-    renderSemester(1, [...managed.filter((course) => course.semester === 1), ...(result.firstSemester ?? [])], available, assigned),
-    renderSemester(2, [...managed.filter((course) => course.semester === 2), ...(result.secondSemester ?? [])], available, assigned),
-  );
-  const remaining = result.files.filter((filename) => !assigned.has(filename));
-  libraryFiles.replaceChildren(...fileLinks(remaining.map((filename) => ({ filename }))));
-  libraryExtra.hidden = remaining.length === 0;
+  archive = { ...result, courses: result.courses ?? [] };
+  setArchiveYears(year, archive.courses, year.value, [archive.legacyAcademicYear]);
+  grade.value ||= "1";
+  renderLibrary();
   status.textContent = "";
   verification.hidden = true;
   library.hidden = false;
@@ -146,10 +153,12 @@ emailForm.addEventListener("submit", (event) => {
 function resetEmailForm() {
   requestedEmail = undefined;
   verified = false;
+  archive = undefined;
+  year.replaceChildren();
+  grade.value = "1";
   library.hidden = true;
   logout.hidden = true;
   librarySemesters.replaceChildren();
-  libraryFiles.replaceChildren();
   verification.hidden = false;
   emailForm.reset();
   codeForm.reset();
@@ -189,6 +198,9 @@ codeForm.addEventListener("submit", (event) => {
   });
 });
 
+setArchiveGrades(grade);
+year.addEventListener("change", renderLibrary);
+grade.addEventListener("change", renderLibrary);
 loadLibrary().catch((error) => {
   if (error.status !== 401) status.textContent = error.message;
 }).finally(() => {

@@ -222,10 +222,16 @@ class ClubsiteApplicationTests {
         loginAdmin(admin, csrf(admin));
         String token = csrf(admin);
         mvc.perform(multipart(coursesPath).file(midterm).file(finalExam).param("semester", "1").param("position", "1")
+                        .param("academicYear", "2026").param("grade", "1")
                         .param("name", "자료구조").param("professor", "교수 이름").param("memo", "실습 포함")
                         .session(admin).header("X-CSRF-TOKEN", token))
                 .andExpect(status().isCreated());
         mvc.perform(multipart(coursesPath).param("semester", "1").param("position", "1").param("name", "프로그래밍")
+                        .param("academicYear", "2026").param("grade", "1")
+                        .session(admin).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated());
+        mvc.perform(multipart(coursesPath).param("semester", "2").param("position", "1").param("name", "운영체제")
+                        .param("academicYear", "2025").param("grade", "3")
                         .session(admin).header("X-CSRF-TOKEN", token))
                 .andExpect(status().isCreated());
 
@@ -233,6 +239,9 @@ class ClubsiteApplicationTests {
                 .andExpect(jsonPath("$[0].name").value("프로그래밍"))
                 .andExpect(jsonPath("$[1].name").value("자료구조"))
                 .andExpect(jsonPath("$[1].position").value(2))
+                .andExpect(jsonPath("$[2].position").value(1))
+                .andExpect(jsonPath("$[2].academicYear").value(2025))
+                .andExpect(jsonPath("$[2].grade").value(3))
                 .andReturn();
         var course = json.readTree(result.getResponse().getContentAsString()).get(1);
         long courseId = course.get("id").asLong();
@@ -251,21 +260,43 @@ class ClubsiteApplicationTests {
 
         mvc.perform(multipart(HttpMethod.PUT, coursesPath + "/{id}", courseId)
                         .param("semester", "2").param("position", "1").param("name", "자료구조 수정")
+                        .param("academicYear", "2025").param("grade", "3")
                         .param("removeAttachmentIds", String.valueOf(finalId))
                         .session(admin).header("X-CSRF-TOKEN", token).header("If-Match", revision))
                 .andExpect(status().isNoContent());
         mvc.perform(get(finalPath).session(member)).andExpect(status().isNotFound());
         var edited = mvc.perform(get("/api/archive").session(member))
+                .andExpect(jsonPath("$.courses[0].position").value(1))
+                .andExpect(jsonPath("$.courses[1].academicYear").value(2025))
+                .andExpect(jsonPath("$.courses[1].grade").value(3))
                 .andExpect(jsonPath("$.courses[1].semester").value(2))
+                .andExpect(jsonPath("$.courses[1].position").value(1))
                 .andExpect(jsonPath("$.courses[1].name").value("자료구조 수정"))
                 .andExpect(jsonPath("$.courses[1].midtermAttachments[0].id").value(midtermId))
-                .andExpect(jsonPath("$.courses[1].finalAttachments").isEmpty()).andReturn();
+                .andExpect(jsonPath("$.courses[1].finalAttachments").isEmpty())
+                .andExpect(jsonPath("$.courses[2].position").value(2)).andReturn();
         long updated = json.readTree(edited.getResponse().getContentAsString()).get("courses").get(1).get("revision").asLong();
         mvc.perform(delete(coursesPath + "/{id}", courseId).session(admin)
                         .header("X-CSRF-TOKEN", token).header("If-Match", "\"" + updated + "\""))
                 .andExpect(status().isNoContent());
         mvc.perform(get(midtermPath).session(member)).andExpect(status().isNotFound());
-        mvc.perform(get("/api/archive").session(member)).andExpect(jsonPath("$.courses.length()").value(1));
+        mvc.perform(get("/api/archive").session(member))
+                .andExpect(jsonPath("$.courses.length()").value(2))
+                .andExpect(jsonPath("$.courses[1].name").value("운영체제"))
+                .andExpect(jsonPath("$.courses[1].position").value(1));
+    }
+
+    @Test
+    void archiveUsesDefaultPeriodForPreviouslyStoredCourses() throws Exception {
+        db.update("insert into archive_course (semester, sort_order, revision, name, professor, memo) values (?, ?, ?, ?, ?, ?)",
+                1, 1, 0, "기존 과목", "", "");
+        var admin = new MockHttpSession();
+        loginAdmin(admin, csrf(admin));
+        mvc.perform(get("/api/archive").session(admin))
+                .andExpect(jsonPath("$.legacyAcademicYear").value(2026))
+                .andExpect(jsonPath("$.legacyGrade").value(1))
+                .andExpect(jsonPath("$.courses[0].academicYear").value(2026))
+                .andExpect(jsonPath("$.courses[0].grade").value(1));
     }
 
     @Test

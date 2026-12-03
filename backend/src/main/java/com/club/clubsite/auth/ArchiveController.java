@@ -109,7 +109,8 @@ class ArchiveController {
 
     private ResponseEntity<ArchiveContents> listResponse(List<String> files, Catalog catalog) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new ArchiveContents(files, catalog.firstSemester(), catalog.secondSemester(), archive.list()));
+                .body(new ArchiveContents(files, catalog.firstSemester(), catalog.secondSemester(), archive.list(),
+                        ArchiveCourse.LEGACY_YEAR, ArchiveCourse.LEGACY_GRADE));
     }
 
     private static boolean isArchiveFile(Path file) {
@@ -123,7 +124,7 @@ class ArchiveController {
     }
 
     record ArchiveContents(List<String> files, List<Course> firstSemester, List<Course> secondSemester,
-                           List<ArchiveService.CourseView> courses) {}
+                           List<ArchiveService.CourseView> courses, int legacyAcademicYear, int legacyGrade) {}
     record Catalog(List<Course> firstSemester, List<Course> secondSemester) {}
     record Course(String name, String professor, List<String> midterm, List<String> finalExam, String memo) {}
 }

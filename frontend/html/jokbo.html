@@ -55,15 +55,13 @@
         </form>
       </div>
       <section id="jokbo-library" aria-labelledby="library-title" hidden>
+        <div class="library-period">
+          <label for="library-year">연도</label>
+          <select id="library-year"></select>
+          <label for="library-grade">학년</label>
+          <select id="library-grade"></select>
+        </div>
         <div id="library-semesters"></div>
-        <section
-          id="library-extra"
-          aria-labelledby="library-extra-title"
-          hidden
-        >
-          <h2 id="library-extra-title">미분류 자료</h2>
-          <ul id="library-files" class="library-file-list" role="list"></ul>
-        </section>
         <template id="library-semester-template">
           <section class="library-semester">
             <h2 class="library-semester-title"></h2>

@@ -98,23 +98,45 @@ body:has(#jokbo-library:not([hidden])) {
   cursor: pointer;
 }
 
-.library-semester,
-#library-extra {
+.library-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 22px;
+  color: #364860;
+  font-size: 0.9rem;
+}
+
+.library-period label {
+  font-weight: 600;
+}
+
+.library-period select {
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 1px solid #dbe2eb;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.library-semester {
   margin-top: clamp(32px, 5vw, 58px);
   padding-top: 16px;
   border-top: 2px solid #dce7f3;
 }
 
-.library-semester-title,
-#library-extra-title {
-  margin: 0;
-  color: #18263a;
-  font-size: clamp(1.4rem, 3vw, 1.85rem);
-  line-height: 1.25;
+.library-semester:first-child {
+  margin-top: 24px;
 }
 
 .library-semester-title {
-  margin-bottom: 12px;
+  margin: 0 0 12px;
+  color: #18263a;
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
+  line-height: 1.25;
 }
 
 .library-table-scroll {
@@ -172,12 +194,6 @@ body:has(#jokbo-library:not([hidden])) {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-#library-extra .library-file-list {
-  display: flex;
-  flex-wrap: wrap;
-  margin-top: 12px;
 }
 
 .library-file-list li {

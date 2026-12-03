@@ -10,6 +10,8 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class ArchiveService implements ApplicationRunner {
     private static final Set<String> IMAGE_PREVIEWS = Set.of("image/png", "image/jpeg", "image/gif");
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final ArchiveCourseRepository courses;
     private final ArchiveAttachmentRepository attachments;
@@ -51,11 +54,11 @@ class ArchiveService implements ApplicationRunner {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<CourseView> list() {
-        var ordered = courses.findAllByOrderBySemesterAscSortOrderAscIdAsc();
+        var ordered = courses.findOrdered();
         var files = attachments.listFiles().stream().collect(Collectors.groupingBy(ArchiveFileInfo::courseId));
         return ordered.stream().map(course -> {
             var courseFiles = files.getOrDefault(course.id, List.of());
-            return new CourseView(course.id, course.revision, course.semester, course.sortOrder,
+            return new CourseView(course.id, course.revision, course.academicYear, course.grade, course.semester, course.sortOrder,
                     course.name, course.professor, course.memo, links(courseFiles, ArchiveAttachment.Exam.MIDTERM),
                     links(courseFiles, ArchiveAttachment.Exam.FINAL));
         }).toList();
@@ -64,14 +67,20 @@ class ArchiveService implements ApplicationRunner {
     @Transactional
     public void save(Long id, String ifMatch, CourseInput input) {
         lockSchedule();
-        var ordered = courses.findAllByOrderBySemesterAscSortOrderAscIdAsc();
+        var ordered = courses.findOrdered();
         ArchiveCourse course = id == null ? new ArchiveCourse() : existing(id, ifMatch);
-        int previousSemester = course.semester;
-        var destination = semesterCourses(ordered, input.semester(), id);
+        var previousGroup = CourseGroup.of(course);
+        int academicYear = input.academicYear() != null ? input.academicYear()
+                : id == null ? LocalDate.now(SEOUL).getYear() : course.academicYear;
+        int grade = input.grade() != null ? input.grade() : id == null ? ArchiveCourse.LEGACY_GRADE : course.grade;
+        var destinationGroup = new CourseGroup(academicYear, grade, input.semester());
+        var destination = groupCourses(ordered, destinationGroup, id);
         if (input.position() > destination.size() + 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "표 순서가 바뀌었어요. 목록을 새로고침한 뒤 위치를 선택해 주세요.");
         }
 
+        course.academicYear = academicYear;
+        course.grade = grade;
         course.semester = input.semester();
         course.name = input.name().strip();
         course.professor = text(input.professor());
@@ -80,8 +89,8 @@ class ArchiveService implements ApplicationRunner {
         renumber(destination, course);
         if (id != null) {
             course.revision++;
-            if (previousSemester != course.semester) {
-                renumber(semesterCourses(ordered, previousSemester, id), null);
+            if (!previousGroup.equals(destinationGroup)) {
+                renumber(groupCourses(ordered, previousGroup, id), null);
             }
             removeFiles(id, input.removeAttachmentIds());
         } else {
@@ -95,7 +104,7 @@ class ArchiveService implements ApplicationRunner {
     public void delete(long id, String ifMatch) {
         lockSchedule();
         ArchiveCourse course = existing(id, ifMatch);
-        var remaining = semesterCourses(courses.findAllByOrderBySemesterAscSortOrderAscIdAsc(), course.semester, id);
+        var remaining = groupCourses(courses.findOrdered(), CourseGroup.of(course), id);
         attachments.removeCourseFiles(id);
         courses.delete(course);
         renumber(remaining, null);
@@ -121,8 +130,8 @@ class ArchiveService implements ApplicationRunner {
         return course;
     }
 
-    private static ArrayList<ArchiveCourse> semesterCourses(List<ArchiveCourse> ordered, int semester, Long excludedId) {
-        return ordered.stream().filter(course -> course.semester == semester && !course.id.equals(excludedId))
+    private static ArrayList<ArchiveCourse> groupCourses(List<ArchiveCourse> ordered, CourseGroup group, Long excludedId) {
+        return ordered.stream().filter(course -> !course.id.equals(excludedId) && group.equals(CourseGroup.of(course)))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
@@ -180,12 +189,20 @@ class ArchiveService implements ApplicationRunner {
         return value == null ? "" : value.strip();
     }
 
-    record CourseInput(@NotNull @Min(1) @Max(2) Integer semester, @NotNull @Min(1) Integer position,
+    private record CourseGroup(int academicYear, int grade, int semester) {
+        static CourseGroup of(ArchiveCourse course) {
+            return new CourseGroup(course.academicYear, course.grade, course.semester);
+        }
+    }
+
+    record CourseInput(@Min(2000) @Max(9999) Integer academicYear, @Min(1) @Max(4) Integer grade,
+                       @NotNull @Min(1) @Max(2) Integer semester, @NotNull @Min(1) Integer position,
                        @NotBlank @Size(max = 120) String name, @Size(max = 100) String professor,
                        @Size(max = 1000) String memo, List<MultipartFile> midtermFiles,
                        List<MultipartFile> finalFiles, List<Long> removeAttachmentIds) {}
 
-    record CourseView(long id, long revision, int semester, int position, String name, String professor, String memo,
+    record CourseView(long id, long revision, int academicYear, int grade, int semester, int position,
+                      String name, String professor, String memo,
                       List<FileLink> midtermAttachments, List<FileLink> finalAttachments) {}
 
     record FileLink(long id, String filename) {}

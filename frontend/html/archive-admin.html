@@ -22,6 +22,10 @@
         </header>
 
         <div class="post-toolbar">
+          <label for="archive-year">연도</label>
+          <select id="archive-year"></select>
+          <label for="archive-grade">학년</label>
+          <select id="archive-grade"></select>
           <button id="archive-add" class="primary" type="button">과목 추가</button>
         </div>
         <p id="archive-status" class="status" role="status"></p>
@@ -38,6 +42,12 @@
           <form id="archive-form" method="post" enctype="multipart/form-data">
             <h2 id="archive-editor-title"></h2>
             <fieldset class="archive-fields">
+              <label>연도
+                <input name="academicYear" type="number" min="2000" max="9999" required />
+              </label>
+              <label>학년
+                <select name="grade"></select>
+              </label>
               <label>학기
                 <select name="semester">
                   <option value="1">1학기</option>

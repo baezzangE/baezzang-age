@@ -1,4 +1,5 @@
 import { api } from "./clubsite-api.js";
+import { currentArchiveYear, matchesArchivePeriod, setArchiveGrades, setArchiveYears } from "./archive-period.js";
 
 const endpoint = "/api/admin/archive/courses";
 const dashboard = document.querySelector("#dashboard");
@@ -7,7 +8,9 @@ const status = document.querySelector("#archive-status");
 const dialog = document.querySelector("#archive-editor");
 const form = document.querySelector("#archive-form");
 const formStatus = document.querySelector("#archive-form-status");
-const { semester, position, name, professor, memo } = form.elements;
+const yearFilter = document.querySelector("#archive-year");
+const gradeFilter = document.querySelector("#archive-grade");
+const { academicYear, grade, semester, position, name, professor, memo } = form.elements;
 const fieldset = form.querySelector("fieldset");
 const add = document.querySelector("#archive-add");
 const logout = document.querySelector("#archive-logout");
@@ -17,7 +20,8 @@ let editing;
 let saving = false;
 
 function renderPositions(selected) {
-  const others = courses.filter((course) => course.semester === Number(semester.value) && course.id !== editing?.id);
+  const others = courses.filter((course) => matchesArchivePeriod(course, academicYear.value, grade.value)
+    && course.semester === Number(semester.value) && course.id !== editing?.id);
   position.replaceChildren(
     ...others.map((course, index) => new Option(`${index + 1}번 · ${course.name} 앞`, index + 1)),
     new Option(`${others.length + 1}번 · 맨 뒤`, others.length + 1),
@@ -54,6 +58,8 @@ function openEditor(course) {
   editing = course;
   removed.clear();
   form.reset();
+  academicYear.value = String(course?.academicYear ?? (yearFilter.value || currentArchiveYear));
+  grade.value = String(course?.grade ?? gradeFilter.value);
   semester.value = String(course?.semester ?? 1);
   name.value = course?.name ?? "";
   professor.value = course?.professor ?? "";
@@ -116,21 +122,28 @@ function renderCourse(course) {
   return row;
 }
 
-async function refresh(message = "") {
+function renderCourseLists() {
+  const selectedCourses = courses.filter((course) => matchesArchivePeriod(course, yearFilter.value, gradeFilter.value));
+  for (const [index, selector] of ["#archive-first", "#archive-second"].entries()) {
+    const list = document.querySelector(selector);
+    const term = selectedCourses.filter((course) => course.semester === index + 1);
+    list.replaceChildren(...term.map(renderCourse));
+    if (!term.length) {
+      const empty = document.createElement("li");
+      empty.className = "archive-empty";
+      empty.textContent = "등록된 과목이 없어요.";
+      list.append(empty);
+    }
+  }
+}
+
+async function refresh(message = "", selectedYear = yearFilter.value, selectedGrade = gradeFilter.value) {
   add.disabled = true;
   try {
     courses = await api(endpoint);
-    for (const [index, selector] of ["#archive-first", "#archive-second"].entries()) {
-      const list = document.querySelector(selector);
-      const term = courses.filter((course) => course.semester === index + 1);
-      list.replaceChildren(...term.map(renderCourse));
-      if (!term.length) {
-        const empty = document.createElement("li");
-        empty.className = "archive-empty";
-        empty.textContent = "등록된 과목이 없어요.";
-        list.append(empty);
-      }
-    }
+    setArchiveYears(yearFilter, courses, selectedYear, selectedYear ? [Number(selectedYear)] : []);
+    gradeFilter.value = selectedGrade || "1";
+    renderCourseLists();
     status.textContent = message;
   } catch (error) {
     handleError(error, status);
@@ -139,7 +152,13 @@ async function refresh(message = "") {
   }
 }
 
-semester.addEventListener("change", () => renderPositions());
+setArchiveGrades(gradeFilter);
+setArchiveGrades(grade);
+yearFilter.addEventListener("change", renderCourseLists);
+gradeFilter.addEventListener("change", renderCourseLists);
+for (const field of [academicYear, grade, semester]) {
+  field.addEventListener("change", () => renderPositions());
+}
 add.addEventListener("click", () => openEditor());
 document.querySelector("#archive-cancel").addEventListener("click", () => dialog.close());
 dialog.addEventListener("cancel", (event) => {
@@ -159,6 +178,8 @@ form.addEventListener("submit", async (event) => {
     }
   }
   removed.forEach((id) => body.append("removeAttachmentIds", id));
+  const destinationYear = academicYear.value;
+  const destinationGrade = grade.value;
   saving = fieldset.disabled = true;
   formStatus.textContent = "저장 중이에요.";
   try {
@@ -168,7 +189,7 @@ form.addEventListener("submit", async (event) => {
       body,
     });
     dialog.close();
-    await refresh(editing ? "과목을 수정했어요." : "과목을 추가했어요.");
+    await refresh(editing ? "과목을 수정했어요." : "과목을 추가했어요.", destinationYear, destinationGrade);
   } catch (error) {
     handleError(error, formStatus);
   } finally {

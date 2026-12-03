@@ -62,6 +62,6 @@ class AdminArchiveController {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Map<String, String>> invalidInput() {
-        return ResponseEntity.badRequest().body(Map.of("message", "과목명, 학기, 표 순서와 입력 길이를 확인해 주세요."));
+        return ResponseEntity.badRequest().body(Map.of("message", "연도, 학년, 학기, 표 순서와 과목 정보를 확인해 주세요."));
     }
 }
