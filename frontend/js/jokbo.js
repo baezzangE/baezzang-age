@@ -16,7 +16,6 @@ const codeLabel = codeForm.querySelector("label");
 const send = emailForm.querySelector("button");
 const verify = codeForm.querySelector("button");
 const status = document.querySelector("#jokbo-status");
-const alphabetical = new Intl.Collator("ko", { numeric: true });
 let requestedEmail;
 let verified = false;
 const openLabel = verify.textContent;
@@ -80,52 +79,26 @@ function renderSemester(number, courses, available, assigned) {
   semester.querySelector(".library-table-scroll").setAttribute("aria-labelledby", title.id);
   semester.querySelector("table").setAttribute("aria-labelledby", title.id);
   const rows = semester.querySelector("tbody");
-  const tools = semester.querySelector(".library-tools");
-  const search = semester.querySelector(".library-search");
-  const filter = semester.querySelector(".library-filter");
-  const sort = semester.querySelector(".library-sort");
-  const subjects = courses.filter((course) => course?.name?.trim()).map((course) => ({
-    ...course,
-    midterm: examFiles(course.midtermAttachments, course.midterm, available, assigned),
-    final: examFiles(course.finalAttachments, course.finalExam, available, assigned),
-  }));
-  tools.hidden = !subjects.length;
-  tools.setAttribute("role", "group");
-  tools.setAttribute("aria-label", `${number}학기 목록 도구`);
 
-  function updateRows() {
-    const query = search.value.trim().toLocaleLowerCase("ko");
-    const visible = subjects.filter((course) => {
-      const matchesText = [course.name, course.professor ?? ""]
-        .some((value) => value.toLocaleLowerCase("ko").includes(query));
-      return matchesText && (filter.value === "all" || course[filter.value].length);
-    });
-    if (sort.value === "name" || sort.value === "professor") {
-      visible.sort((a, b) => alphabetical.compare(a[sort.value] || a.name, b[sort.value] || b.name));
-    }
-    rows.replaceChildren();
-    for (const course of visible) {
-      const row = rows.insertRow();
-      const name = document.createElement("th");
-      name.scope = "row";
-      name.textContent = course.name;
-      row.append(name);
-      row.insertCell().textContent = course.professor ?? "";
-      renderExam(row.insertCell(), course.midterm);
-      renderExam(row.insertCell(), course.final);
-      row.insertCell().textContent = course.memo ?? "";
-    }
-    if (!visible.length) {
-      const empty = rows.insertRow().insertCell();
-      empty.colSpan = 5;
-      empty.className = "library-semester-empty";
-      empty.textContent = subjects.length ? "조건에 맞는 과목이 없어요." : "등록된 과목이 없어요.";
-    }
+  for (const course of courses) {
+    if (!course?.name?.trim()) continue;
+    const row = rows.insertRow();
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = course.name;
+    row.append(name);
+    row.insertCell().textContent = course.professor ?? "";
+    renderExam(row.insertCell(), examFiles(course.midtermAttachments, course.midterm, available, assigned));
+    renderExam(row.insertCell(), examFiles(course.finalAttachments, course.finalExam, available, assigned));
+    row.insertCell().textContent = course.memo ?? "";
   }
-  search.addEventListener("input", updateRows);
-  filter.addEventListener("change", updateRows);
-  sort.addEventListener("change", updateRows);
-  updateRows();
+
+  if (!rows.rows.length) {
+    const empty = rows.insertRow().insertCell();
+    empty.colSpan = 5;
+    empty.className = "library-semester-empty";
+    empty.textContent = "등록된 과목이 없어요.";
+  }
   return semester;
 }
 
