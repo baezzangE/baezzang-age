@@ -25,10 +25,12 @@ export async function api(path, options = {}) {
       401: "로그인하거나 인증 정보를 확인해 주세요.",
       403: "이 요청을 처리할 권한이 없어요.",
       409: "이미 변경된 게시물이에요. 목록을 새로 불러와 주세요.",
+      413: "업로드 요청이 서버에서 허용하는 용량을 초과했어요.",
+      415: "서버에서 지원하지 않는 업로드 형식이에요.",
       429: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
     };
     const error = new Error(data?.message || data?.detail || messages[response.status] ||
-      "서버에서 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      `서버에서 요청을 처리하지 못했어요. (HTTP ${response.status})`);
     error.status = response.status;
     throw error;
   }

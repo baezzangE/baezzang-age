@@ -467,6 +467,37 @@ class ClubsiteApplicationTests {
     }
 
     @Test
+    void adminCanCreateAndEditWithVerifiedJpegMimeAliases() throws Exception {
+        var session = new MockHttpSession();
+        loginAdmin(session, csrf(session));
+        String token = csrf(session);
+        var buffer = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "jpeg", buffer);
+        byte[] jpeg = buffer.toByteArray();
+
+        var created = mvc.perform(multipart("/api/admin/activities")
+                        .file(new MockMultipartFile("images", "photo.jpeg", "image/jpg", jpeg))
+                        .param("title", "JPEG activity").param("activityDate", "2026-12-03")
+                        .session(session).header("X-CSRF-TOKEN", token))
+                .andExpect(status().isCreated()).andReturn();
+        var original = json.readTree(created.getResponse().getContentAsString());
+        long id = original.get("id").asLong();
+        String revision = "\"" + original.get("revision").asLong() + "\"";
+        String previousPhoto = original.get("imageUrls").get(0).asString();
+        mvc.perform(get(previousPhoto)).andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG)).andExpect(content().bytes(jpeg));
+
+        var edited = mvc.perform(multipart(HttpMethod.PUT, "/api/admin/activities/{id}", id)
+                        .file(new MockMultipartFile("images", "progressive.jpeg", "image/pjpeg", jpeg))
+                        .param("title", "Updated JPEG activity").param("retainedImageUrls", previousPhoto)
+                        .session(session).header("X-CSRF-TOKEN", token).header("If-Match", revision))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrls.length()").value(2)).andReturn();
+        String addedPhoto = json.readTree(edited.getResponse().getContentAsString()).get("imageUrls").get(1).asString();
+        mvc.perform(get(addedPhoto)).andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG)).andExpect(content().bytes(jpeg));
+    }
+
+    @Test
     void adminValidatesPhotoLimitsOwnershipAndRollback() throws Exception {
         MockHttpSession session = new MockHttpSession();
         loginAdmin(session, csrf(session));

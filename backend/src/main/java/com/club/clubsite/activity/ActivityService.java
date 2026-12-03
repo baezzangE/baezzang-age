@@ -167,8 +167,7 @@ class ActivityService {
                             default -> null;
                         };
                         reader.setInput(stream, false, true);
-                        if (type != null && matchesDeclaredType(file.getContentType(), type)
-                                && (long) reader.getWidth(0) * reader.getHeight(0) <= 40_000_000) {
+                        if (type != null && (long) reader.getWidth(0) * reader.getHeight(0) <= 40_000_000) {
                             var options = reader.getDefaultReadParam();
                             options.setSourceSubsampling(8, 8, 0, 0);
                             reader.read(0, options);
@@ -180,14 +179,9 @@ class ActivityService {
                 }
             }
         } catch (IOException ex) {
-            throw new ResponseStatusException(BAD_REQUEST, "Unable to read photo");
+            throw new ResponseStatusException(BAD_REQUEST, "사진 파일을 읽지 못했어요. 파일이 정상적으로 열리는지 확인해 주세요.");
         }
         throw new ResponseStatusException(BAD_REQUEST, "JPG, PNG, WebP 사진만 올릴 수 있어요. 사진은 4천만 픽셀 이하여야 해요.");
-    }
-
-    private boolean matchesDeclaredType(String declared, String actual) {
-        return declared == null || "application/octet-stream".equalsIgnoreCase(declared)
-                || actual.equalsIgnoreCase(declared);
     }
 
     private void removePhotos(List<String> previous, List<String> retained) {
