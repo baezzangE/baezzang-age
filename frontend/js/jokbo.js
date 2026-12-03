@@ -1,12 +1,11 @@
 import { api, postJson } from "./clubsite-api.js";
-import { matchesArchivePeriod, setArchiveGrades, setArchiveYears } from "./archive-period.js";
+import { setArchiveGrades } from "./archive-period.js";
 
 const verification = document.querySelector("#jokbo-verification");
 const library = document.querySelector("#jokbo-library");
 const libraryTitle = document.querySelector("#library-title");
 const librarySemesters = document.querySelector("#library-semesters");
 const semesterTemplate = document.querySelector("#library-semester-template");
-const year = document.querySelector("#library-year");
 const grade = document.querySelector("#library-grade");
 const logout = document.querySelector("#library-logout");
 const emailForm = document.querySelector("#email-form");
@@ -63,13 +62,39 @@ function examFiles(attachments, filenames, available) {
   return [...(attachments ?? []), ...files.map((filename) => ({ filename }))];
 }
 
-function renderExam(cell, files) {
-  if (!files.length) return;
-  const links = document.createElement("ul");
-  links.className = "library-file-list";
-  links.setAttribute("role", "list");
-  links.replaceChildren(...fileLinks(files));
-  cell.append(links);
+function renderExam(cell, coursesByYear, attachments, filenames, available) {
+  for (const [year, courses] of coursesByYear) {
+    const files = courses.flatMap((course) => examFiles(course[attachments], course[filenames], available));
+    if (!files.length) continue;
+    const group = document.createElement("div");
+    group.className = "library-exam-group";
+    const heading = document.createElement("span");
+    heading.className = "library-exam-year";
+    heading.textContent = `${year}년`;
+    const links = document.createElement("ul");
+    links.className = "library-file-list";
+    links.setAttribute("role", "list");
+    links.setAttribute("aria-label", `${year}년 자료`);
+    links.replaceChildren(...fileLinks(files));
+    group.append(heading, links);
+    cell.append(group);
+  }
+}
+
+function renderCourseText(cell, coursesByYear, field) {
+  const entries = coursesByYear.flatMap(([year, courses]) =>
+    [...new Set(courses.map((course) => course[field]?.trim()).filter(Boolean))]
+      .map((text) => ({ year, text })));
+  const values = new Set(entries.map(({ text }) => text));
+  if (values.size <= 1) {
+    cell.textContent = values.values().next().value ?? "";
+    return;
+  }
+  for (const { year, text } of entries) {
+    const line = document.createElement("div");
+    line.textContent = `${year}년 · ${text}`;
+    cell.append(line);
+  }
 }
 
 function renderSemester(number, courses, available) {
@@ -81,17 +106,28 @@ function renderSemester(number, courses, available) {
   semester.querySelector("table").setAttribute("aria-labelledby", title.id);
   const rows = semester.querySelector("tbody");
 
+  const subjects = new Map();
   for (const course of courses) {
-    if (!course?.name?.trim()) continue;
+    const name = course?.name?.trim();
+    if (!name) continue;
+    const key = name.normalize("NFC").replace(/\s+/g, " ").toLowerCase();
+    if (!subjects.has(key)) subjects.set(key, { name, years: new Map() });
+    const { years } = subjects.get(key);
+    if (!years.has(course.academicYear)) years.set(course.academicYear, []);
+    years.get(course.academicYear).push(course);
+  }
+
+  for (const subject of subjects.values()) {
+    const coursesByYear = [...subject.years].sort(([a], [b]) => a - b);
     const row = rows.insertRow();
     const name = document.createElement("th");
     name.scope = "row";
-    name.textContent = course.name;
+    name.textContent = subject.name;
     row.append(name);
-    row.insertCell().textContent = course.professor ?? "";
-    renderExam(row.insertCell(), examFiles(course.midtermAttachments, course.midterm, available));
-    renderExam(row.insertCell(), examFiles(course.finalAttachments, course.finalExam, available));
-    row.insertCell().textContent = course.memo ?? "";
+    renderCourseText(row.insertCell(), coursesByYear, "professor");
+    renderExam(row.insertCell(), coursesByYear, "midtermAttachments", "midterm", available);
+    renderExam(row.insertCell(), coursesByYear, "finalAttachments", "finalExam", available);
+    renderCourseText(row.insertCell(), coursesByYear, "memo");
   }
 
   if (!rows.rows.length) {
@@ -105,14 +141,18 @@ function renderSemester(number, courses, available) {
 
 function renderLibrary() {
   const available = new Set(archive.files);
-  const managed = archive.courses.filter((course) => matchesArchivePeriod(course, year.value, grade.value));
-  const showLegacy = Number(year.value) === archive.legacyAcademicYear && Number(grade.value) === archive.legacyGrade;
-  const firstSemester = showLegacy ? archive.firstSemester ?? [] : [];
-  const secondSemester = showLegacy ? archive.secondSemester ?? [] : [];
-  librarySemesters.replaceChildren(
-    renderSemester(1, [...managed.filter((course) => course.semester === 1), ...firstSemester], available),
-    renderSemester(2, [...managed.filter((course) => course.semester === 2), ...secondSemester], available),
-  );
+  const managed = archive.courses.filter((course) => course.grade === Number(grade.value));
+  const showLegacy = Number(grade.value) === archive.legacyGrade;
+  const semesters = [archive.firstSemester, archive.secondSemester].map((legacy, index) => {
+    const number = index + 1;
+    const courses = managed.filter((course) => course.semester === number);
+    if (showLegacy) {
+      courses.push(...(legacy ?? []).filter(Boolean).map((course) => ({ ...course, academicYear: archive.legacyAcademicYear })));
+    }
+    courses.sort((a, b) => b.academicYear - a.academicYear);
+    return renderSemester(number, courses, available);
+  });
+  librarySemesters.replaceChildren(...semesters);
 }
 
 async function loadLibrary() {
@@ -121,7 +161,6 @@ async function loadLibrary() {
     throw new Error("자료집 목록을 확인할 수 없어요.");
   }
   archive = { ...result, courses: result.courses ?? [] };
-  setArchiveYears(year, archive.courses, year.value, [archive.legacyAcademicYear]);
   grade.value ||= "1";
   renderLibrary();
   status.textContent = "";
@@ -154,7 +193,6 @@ function resetEmailForm() {
   requestedEmail = undefined;
   verified = false;
   archive = undefined;
-  year.replaceChildren();
   grade.value = "1";
   library.hidden = true;
   logout.hidden = true;
@@ -199,7 +237,6 @@ codeForm.addEventListener("submit", (event) => {
 });
 
 setArchiveGrades(grade);
-year.addEventListener("change", renderLibrary);
 grade.addEventListener("change", renderLibrary);
 loadLibrary().catch((error) => {
   if (error.status !== 401) status.textContent = error.message;
