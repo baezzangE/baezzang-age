@@ -10,6 +10,7 @@ const form = document.querySelector("#archive-form");
 const formStatus = document.querySelector("#archive-form-status");
 const yearFilter = document.querySelector("#archive-year");
 const gradeFilter = document.querySelector("#archive-grade");
+const preview = document.querySelector("#archive-preview");
 const { academicYear, grade, semester, position, name, professor, memo } = form.elements;
 const fieldset = form.querySelector("fieldset");
 const add = document.querySelector("#archive-add");
@@ -123,6 +124,7 @@ function renderCourse(course) {
 }
 
 function renderCourseLists() {
+  preview.href = "/html/jokbo.html?" + new URLSearchParams({ grade: gradeFilter.value });
   const selectedCourses = courses.filter((course) => matchesArchivePeriod(course, yearFilter.value, gradeFilter.value));
   for (const [index, selector] of ["#archive-first", "#archive-second"].entries()) {
     const list = document.querySelector(selector);

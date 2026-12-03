@@ -16,6 +16,8 @@ const codeLabel = codeForm.querySelector("label");
 const send = emailForm.querySelector("button");
 const verify = codeForm.querySelector("button");
 const status = document.querySelector("#jokbo-status");
+const requestedGrade = new URLSearchParams(location.search).get("grade");
+const initialGrade = /^[1-4]$/.test(requestedGrade ?? "") ? requestedGrade : "1";
 let requestedEmail;
 let verified = false;
 let archive;
@@ -161,7 +163,7 @@ async function loadLibrary() {
     throw new Error("자료집 목록을 확인할 수 없어요.");
   }
   archive = { ...result, courses: result.courses ?? [] };
-  grade.value ||= "1";
+  grade.value ||= initialGrade;
   renderLibrary();
   status.textContent = "";
   verification.hidden = true;
@@ -193,7 +195,7 @@ function resetEmailForm() {
   requestedEmail = undefined;
   verified = false;
   archive = undefined;
-  grade.value = "1";
+  grade.value = initialGrade;
   library.hidden = true;
   logout.hidden = true;
   librarySemesters.replaceChildren();
@@ -237,6 +239,7 @@ codeForm.addEventListener("submit", (event) => {
 });
 
 setArchiveGrades(grade);
+grade.value = initialGrade;
 grade.addEventListener("change", renderLibrary);
 loadLibrary().catch((error) => {
   if (error.status !== 401) status.textContent = error.message;
